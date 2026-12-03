@@ -12,13 +12,14 @@ import java.util.*;
 public final class MainActivity extends Activity {
 
   private final Handler handler = new Handler(Looper.getMainLooper());
-  private TextView status;
+  private TextView status, roomStatus;
   private boolean scanning;
   private boolean scanStarted;
   private String pendingInvite;
   private boolean finishAfterPermissions;
   private final Runnable refresh = new Runnable() {
     public void run() {
+      if (roomStatus != null) roomStatus.setText(JamService.desktopStatus);
       if (status != null) {
         JamService s = JamService.active;
         if (s == null) status.setText(
@@ -94,16 +95,38 @@ public final class MainActivity extends Activity {
     });
     scroll.requestApplyInsets();
     TextView title = new TextView(this);
-    title.setText("Jam Layer");
+    title.setText("Jam Layer for ytm-rs");
     title.setTextSize(28);
     body.addView(title);
     TextView description = new TextView(this);
     description.setText(
-      "Nearby connections for YouTube Music.\n\nYour queue, invitations and session controls are in the YouTube Music player. This layer keeps the devices connected."
+      "Pair this companion in Morphe Music, play a song, then host a room here. Desktop listeners can join with the code."
     );
     description.setTextSize(16);
     description.setPadding(0, 24, 0, 32);
     body.addView(description);
+    roomStatus = new TextView(this);
+    roomStatus.setTextSize(20);
+    roomStatus.setTextIsSelectable(true);
+    body.addView(roomStatus);
+    button(body, "Host a ytm-rs room", () -> {
+      if (getSharedPreferences("pair", 0).getString("cap", "").isEmpty()) {
+        roomStatus.setText("Pair this companion in Morphe Music first.");
+        JamService.desktopStatus = roomStatus.getText().toString();
+        return;
+      }
+      JamService service = JamService.active;
+      if (service != null && !"Idle".equals(service.state().optString("role"))) {
+        JamService.desktopStatus = "End your nearby Jam before hosting a ytm-rs room.";
+        return;
+      }
+      startForegroundService(JamService.startIntent(this).setAction(JamService.HOST_DESKTOP));
+    });
+    button(body, "End ytm-rs room", () -> {
+      JamService service = JamService.active;
+      if (service != null) service.endDesktopRoom();
+    });
+    button(body, "Relay address", this::chooseRelay);
     status = new TextView(this);
     body.addView(status);
     button(body, "Open YouTube Music", () -> {
@@ -123,8 +146,29 @@ public final class MainActivity extends Activity {
     button(body, "Disconnect", () -> {
       if (JamService.active != null) JamService.active.end();
     });
-    permissions();
+    if (!Intent.ACTION_MAIN.equals(getIntent().getAction())) permissions();
     handler.post(refresh);
+  }
+
+  private void chooseRelay() {
+    EditText address = new EditText(this);
+    address.setSingleLine();
+    SharedPreferences pair = getSharedPreferences("pair", 0);
+    address.setText(pair.getString("relay", YtmRoom.DEFAULT_RELAY));
+    AlertDialog dialog = new AlertDialog.Builder(this)
+      .setTitle("Relay for the next room").setView(address)
+      .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
+    dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+      .setOnClickListener(v -> {
+        try {
+          String relay = YtmRoom.relayBase(address.getText().toString());
+          pair.edit().putString("relay", relay).apply();
+          dialog.dismiss();
+        } catch (IllegalArgumentException invalid) {
+          address.setError("Enter a secure relay address, such as " + YtmRoom.DEFAULT_RELAY);
+        }
+      }));
+    dialog.show();
   }
 
   private void pair() {
@@ -139,7 +183,7 @@ public final class MainActivity extends Activity {
       .setMessage(
         "Allow " +
           pkg +
-          " to use Jam Layer for nearby queue sharing. This approval is bound to the selected package and a local capability token."
+          " to share the queue and playback with Jam Layer. This approval is bound to the selected package and a local capability token."
       )
       .setNegativeButton("Cancel", (d, w) -> finish())
       .setPositiveButton("Connect", (d, w) -> {

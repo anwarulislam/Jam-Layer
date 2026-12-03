@@ -1,10 +1,26 @@
-# Jam Layer
+# Jam Layer for ytm-rs
+
+[Download the signed companion APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-ytmrs.apk)
+
+This fork lets Morphe Music host a Listen together room for ytm-rs desktop listeners. Everyone streams the music on their own device. The Cloudflare relay receives the shared queue and playback position. Anyone with the room code can join while the room is open.
+
+1. Install the APK on the phone. It can coexist with the original Jam Layer.
+2. In Morphe Music's player settings, enable Jam queue sharing. Set the companion package to `io.github.anwarulislam.jamlayer` and pair from the player's Jam controls. This requires a Morphe build that supports selecting the companion package.
+3. Play a song locally in Morphe Music. Open **Jam Layer for ytm-rs** from the Android launcher and tap **Host a ytm-rs room**.
+4. On the computer, open **Listen together** in ytm-rs and enter the six-character code. Play, pause, seek, and skip from the phone. Tap **End ytm-rs room** in the companion to finish.
+
+This release supports phone-hosted listening with host-only controls. The nearby Host and Join actions inside Morphe still use Jam Layer's local protocol. If the internet connection drops, start a fresh desktop room and share its new code.
+
+The default relay is the one used by stock ytm-rs. To use your own Cloudflare deployment, set **Relay address** in the companion before hosting and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin. Each client gets its audio directly from YouTube Music.
+
+## Upstream nearby Jam Layer
+
 
 Jam Layer provides pairing, nearby discovery, encrypted transport and session lifetime for native YouTube Music queue sharing. Host and guest devices keep using YouTube Music's own queue; Jam Layer does not stream audio.
 
 The matching optional YouTube Music patch targets **9.15.51**. The patch is available in [the Jam queue sharing patch source](https://github.com/AgentKosticka/Jam-Patches/releases). The upstream contribution is tracked in [Morphe patches](https://github.com/MorpheApp/morphe-patches/pull/3014).
 
-## Install
+## Original nearby companion installation
 
 Download the latest signed `app-release.apk` from [Releases](https://github.com/AgentKosticka/Jam-Layer/releases). Install it, then install a compatible YTM 9.15.51 ARM64 build with the Jam queue sharing patch. Pair from the Jam row embedded in YTM.
 

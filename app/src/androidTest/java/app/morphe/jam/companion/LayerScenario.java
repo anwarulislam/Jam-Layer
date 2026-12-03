@@ -141,7 +141,7 @@ final class LayerScenario {
     );
     test.waitForIdleSync();
     context.bindService(
-      new Intent(context, JamService.class),
+      JamService.startIntent(context),
       binding,
       Context.BIND_AUTO_CREATE
     );

@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
 
-public final class JamService extends Service {
+public class JamService extends Service {
 
   public static volatile JamService active;
   private final ExecutorService workers = Executors.newFixedThreadPool(10);
@@ -21,6 +21,9 @@ public final class JamService extends Service {
   private final Object lifecycle = new Object();
   private volatile FutureTask<CodePairing.Handoff> lookup;
   private volatile boolean destroyed;
+  private volatile YtmRoom desktopRoom;
+  static volatile String desktopStatus = "";
+  static final String HOST_DESKTOP = "host-ytmrs";
   private String selectedMode = "Auto";
   private volatile JSONObject sharedQueue;
   private volatile long discoveryStarted;
@@ -101,7 +104,7 @@ public final class JamService extends Service {
   }
 
   public static Intent startIntent(Context c) {
-    return new Intent(c, JamService.class).putExtra(
+    return new Intent(c, io.github.anwarulislam.jamlayer.JamService.class).putExtra(
       "cap",
       c.getSharedPreferences("pair", 0).getString("cap", "")
     );
@@ -150,6 +153,15 @@ public final class JamService extends Service {
     );
     monitor.scheduleWithFixedDelay(
       () -> {
+        YtmRoom room = desktopRoom;
+        if (room != null) {
+          try {
+            room.publish(music(new JSONObject().put("op", "SNAPSHOT")), SystemClock.elapsedRealtime());
+          } catch (Exception e) {
+            room.unavailable();
+          }
+          return;
+        }
         Invitation i = invitation;
         if (i == null) return;
         if (!i.valid()) {
@@ -310,6 +322,11 @@ public final class JamService extends Service {
       .setSmallIcon(R.drawable.ic_jam_notification)
       .setContentTitle("Jam Layer")
       .setContentText("Manage your Jam in YouTube Music");
+    boolean desktop = desktopRoom != null || (i != null && HOST_DESKTOP.equals(i.getAction()));
+    if (desktop) {
+      player = getPackageManager().getLaunchIntentForPackage(getPackageName());
+      notification.setContentText("Manage your ytm-rs room in Jam Layer");
+    }
     if (player != null) notification.setContentIntent(
       PendingIntent.getActivity(
         this,
@@ -325,10 +342,17 @@ public final class JamService extends Service {
         i == null ? null : i.getStringExtra("cap")
       );
     } catch (SecurityException denied) {
-      if (invitation == null) stopSelf(id);
+      if (invitation == null && desktopRoom == null) stopSelf(id);
       return START_NOT_STICKY;
     }
     bindMusic();
+    if (i != null && HOST_DESKTOP.equals(i.getAction())) {
+      synchronized (lifecycle) {
+        if (desktopRoom == null && "Idle".equals(role)) {
+          startDesktopRoom();
+        }
+      }
+    }
     // A start may race with an immediate END or be used only for pairing.
     // Keep the bound bridge warm, but never retain an idle foreground service.
     main.postDelayed(() -> {
@@ -340,11 +364,37 @@ public final class JamService extends Service {
   private void finishForeground() {
     main.post(() -> {
       synchronized (lifecycle) {
-        if (!"Idle".equals(role)) return;
+        if (!"Idle".equals(role) || desktopRoom != null) return;
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
       }
     });
+  }
+
+  private void startDesktopRoom() {
+    desktopStatus = "Connecting to the ytm-rs relay…";
+    YtmRoom room = new YtmRoom(new YtmRoom.Listener() {
+      public void status(YtmRoom source, String text) {
+        main.post(() -> {
+          if (desktopRoom == source) desktopStatus = text;
+        });
+      }
+
+      public void ended(YtmRoom source, String reason) {
+        main.post(() -> {
+          synchronized (lifecycle) {
+            if (desktopRoom != source) return;
+            desktopRoom = null;
+            if (wakeLock.isHeld()) wakeLock.release();
+            desktopStatus = reason;
+            finishForeground();
+          }
+        });
+      }
+    });
+    desktopRoom = room;
+    wakeLock.acquire(12 * 60 * 60 * 1000L);
+    room.connect(prefs().getString("relay", YtmRoom.DEFAULT_RELAY));
   }
 
   public JSONObject state() {
@@ -1189,6 +1239,12 @@ public final class JamService extends Service {
     }
   }
 
+  void endDesktopRoom() {
+    synchronized (lifecycle) {
+      if (desktopRoom != null) end();
+    }
+  }
+
   public void end() {
     synchronized (lifecycle) {
       resetSession();
@@ -1213,6 +1269,12 @@ public final class JamService extends Service {
   // Called with lifecycle held. Do not acquire serial/connectionLock here:
   // closing the transports interrupts blocked reads without delaying Leave.
   private void resetSession() {
+    YtmRoom room = desktopRoom;
+    if (room != null) {
+      desktopRoom = null;
+      desktopStatus = "The ytm-rs room has ended.";
+      room.end();
+    }
     sessionEpoch++;
     reconnectScheduled = false;
     FutureTask<CodePairing.Handoff> search = lookup;
