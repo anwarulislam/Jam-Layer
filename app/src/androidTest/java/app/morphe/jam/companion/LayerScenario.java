@@ -369,7 +369,7 @@ final class LayerScenario {
         bridge.entered = new CountDownLatch(1);
         bridge.release = new CountDownLatch(1);
         JSONObject host = service.dispatch(
-          command("HOST").put("transport", "LAN")
+          command("HOST_NEARBY").put("transport", "LAN")
         );
         check(
           "Host".equals(host.getJSONObject("session").getString("role")),

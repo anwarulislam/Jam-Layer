@@ -1,0 +1,136 @@
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamBar.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamBar.java
+index 7fbff20..fc2831a 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamBar.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamBar.java
+@@ -116,7 +116,7 @@ public final class JamBar extends LinearLayout {
+         action.setText(
+                 "Host".equals(role)
+                         ? str("morphe_music_jam_manage")
+-                        : "Participant".equals(role)
++                        : ("Participant".equals(role) || "Internet listener".equals(role))
+                         ? str("morphe_music_jam_details")
+                         : "Joining".equals(role)
+                         ? str("morphe_music_jam_cancel")
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
+index d3340b1..2764b1b 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
+@@ -39,7 +39,7 @@ final class JamPanel {
+         String r = role(view);
+         return "Host".equals(r)
+             ? str("morphe_music_jam_your_jam")
+-            : "Participant".equals(r)
++            : ("Participant".equals(r) || "Internet listener".equals(r))
+               ? str("morphe_music_jam_listening_together")
+               : "Joining".equals(r)
+                 ? str("morphe_music_jam_joining_jam")
+@@ -50,6 +50,7 @@ final class JamPanel {
+         JSONObject s = view.optJSONObject("session");
+         String r = role(view);
+         if ("Joining".equals(r)) return str("morphe_music_jam_finding_host");
++        if ("Internet listener".equals(r)) return s.optString("message");
+         if (JamUI.pending > 0) return str("morphe_music_jam_updating");
+         if ("Host".equals(r)) {
+             assert s != null;
+@@ -174,7 +175,7 @@ final class JamPanel {
+                 edits.setTextSize(15);
+                 edits.setMinHeight(JamUI.dp(activity, 56));
+                 edits.setChecked(allowed);
+-                edits.setEnabled(!busy);
++                edits.setEnabled(!busy && !"Internet".equals(state.optString("transport")));
+                 actions.addView(edits, new LinearLayout.LayoutParams(-1, -2));
+                 edits.setOnCheckedChangeListener((b, checked) -> {
+                     edits.setEnabled(false);
+@@ -199,10 +200,10 @@ final class JamPanel {
+                     !busy,
+                     () -> JamUI.edit(activity, JamUI.command("END"))
+                 );
+-            } else if ("Participant".equals(role) || "Joining".equals(role)) {
++            } else if ("Participant".equals(role) || "Joining".equals(role) || "Internet listener".equals(role)) {
+                 TextView help = new TextView(activity);
+                 help.setText(
+-                    "Participant".equals(role)
++                    "Internet listener".equals(role) ? str("jam_layer_internet_following") : "Participant".equals(role)
+                         ? str("morphe_music_jam_participant_help")
+                         : str("morphe_music_jam_joining_help")
+                 );
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
+index 7881ee7..6497666 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
+@@ -648,7 +648,7 @@ public final class JamUI {
+         content.setOrientation(LinearLayout.VERTICAL);
+         content.setPadding(0, dp(c, 8), 0, 0);
+         TextView hint = new TextView(c);
+-        hint.setText(str("morphe_music_jam_join_hint"));
++        hint.setText(str("jam_layer_internet_join_hint"));
+         hint.setTextSize(14);
+         hint.setTextColor(ThemeUtils.getAppForegroundColor());
+         hint.setPadding(0, 0, 0, dp(c, 16));
+@@ -692,9 +692,9 @@ public final class JamUI {
+                     .toUpperCase(Locale.ROOT);
+             if (
+                     !value.startsWith("morphejam://") &&
+-                            !normalized.matches("[A-HJ-NP-Z2-9]{8}")
++                            !normalized.matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}|[A-HJ-NP-Z2-9]{8}")
+             ) {
+-                input.setError(str("morphe_music_jam_invalid_invite"));
++                input.setError(str("jam_layer_internet_invalid_code"));
+                 return;
+             }
+             try {
+@@ -739,7 +739,7 @@ public final class JamUI {
+                 Pair<Dialog, LinearLayout> ui = createDialog(
+                         c,
+                         str("morphe_music_jam_join_your_jam"),
+-                        String.format(
++                        !r.has("codeExpires") ? str("jam_layer_internet_share") : String.format(
+                                 str("morphe_music_jam_code_expires"),
+                                 minutes
+                         ),
+diff --git a/patches/build.gradle.kts b/patches/build.gradle.kts
+index 552de44..f792f4a 100644
+--- a/patches/build.gradle.kts
++++ b/patches/build.gradle.kts
+@@ -10,12 +10,12 @@ group = "app.morphe"
+ patches {
+     about {
+         // Pull request builds pass -PpatchesName to tell test builds apart from releases.
+-        name = providers.gradleProperty("patchesName").getOrElse("Morphe Patches")
+-        description = "Patches for Morphe"
+-        source = "git@github.com:MorpheApp/morphe-patches.git"
+-        author = "MorpheApp"
++        name = providers.gradleProperty("patchesName").getOrElse("Jam Layer Music compatibility")
++        description = "Morphe Patches 2.4.0 with six-character internet rooms for Jam Layer"
++        source = "https://github.com/anwarulislam/Jam-Layer"
++        author = "Jam Layer fork, based on Morphe Patches"
+         contact = "na"
+-        website = "https://morphe.software"
++        website = "https://github.com/anwarulislam/Jam-Layer"
+         license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
+     }
+ }
+diff --git a/patches/src/main/resources/addresources/values/music/strings.xml b/patches/src/main/resources/addresources/values/music/strings.xml
+index 267795c..aeff403 100644
+--- a/patches/src/main/resources/addresources/values/music/strings.xml
++++ b/patches/src/main/resources/addresources/values/music/strings.xml
+@@ -49,6 +49,10 @@ Second \"item\" text"</string>
+     <string name="morphe_music_jam_enable_layer_first">Enable Jam Layer first</string>
+     <string name="morphe_music_jam_enable_patch_first">Enable Jam queue sharing in settings, then restart YouTube Music</string>
+     <string name="morphe_music_jam_install_layer_first">Install the selected Jam Layer package first</string>
++    <string name="jam_layer_internet_join_hint">Enter the six-character room code from Jam Layer or ytm-rs.</string>
++    <string name="jam_layer_internet_invalid_code">Enter a six-character internet code or a nearby invitation.</string>
++    <string name="jam_layer_internet_share">Enter this code in Morphe Music or ytm-rs while the room is open.</string>
++    <string name="jam_layer_internet_following">This device plays along with the internet room.</string>
+     <string name="morphe_music_jam_join_hint">Enter the code shown on the host. Wi-Fi Aware can connect nearby devices even when their LANs differ</string>
+     <string name="morphe_music_jam_join_with_code">Join with a code</string>
+     <string name="morphe_music_jam_join">Join</string>
+@@ -78,7 +82,7 @@ Second \"item\" text"</string>
+     <string name="morphe_music_jam_code_expires">Enter this code on a nearby device. Wi-Fi Aware works across separate LANs when supported. Expires in %s minutes</string>
+     <string name="morphe_music_jam_seek_to">Seek to %s?</string>
+     <string name="morphe_music_jam_package_example" translatable="false">app.example.jam</string>
+-    <string name="morphe_music_jam_code_example" translatable="false">ABCD-EFGH</string>
++    <string name="morphe_music_jam_code_example" translatable="false">ABC234</string>
+     <string name="morphe_music_jam_edits_open">Edits open</string>
+     <string name="morphe_music_jam_edits_locked">Edits locked</string>
+     <string name="morphe_music_jam_connected_aware">Connected via Wi-Fi Aware</string>

@@ -4,6 +4,7 @@ import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 import okhttp3.OkHttpClient;
@@ -34,6 +35,9 @@ final class YtmRoom extends WebSocketListener {
   private final InternetPlayback playback = new InternetPlayback();
   private boolean guest;
   private String member;
+  private int peers;
+  private final CountDownLatch handshake = new CountDownLatch(1);
+  private String failure;
   private long serverOffset;
   private String code;
   private WebSocket socket;
@@ -64,6 +68,14 @@ final class YtmRoom extends WebSocketListener {
 
   static String normalizeCode(String input) {
     if (input == null) return null;
+    input = input.trim();
+    for (String prefix : new String[]{"morphejam://room/", "ytm-rs://jam/",
+        "https://grapedjuice.github.io/ytm-rs/jam/?c="}) {
+      if (input.startsWith(prefix)) {
+        input = input.substring(prefix.length());
+        break;
+      }
+    }
     String value = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     if (value.length() != 6) return null;
     for (int i = 0; i < 6; i++) if (ALPHABET.indexOf(value.charAt(i)) < 0) return null;
@@ -78,6 +90,32 @@ final class YtmRoom extends WebSocketListener {
     }
     guest = true;
     open(relay);
+  }
+
+  synchronized String inviteCode() { return ready && !closed && !guest ? code : null; }
+
+  synchronized boolean matches(String requested) {
+    return !closed && (requested == null ? !guest : guest && requested.equals(code));
+  }
+
+  String awaitWelcome() throws InterruptedException {
+    if (!handshake.await(12, TimeUnit.SECONDS)) {
+      synchronized (this) {
+        if (!ready) finish("The relay timed out. Try again.");
+      }
+    }
+    synchronized (this) { return failure; }
+  }
+
+  synchronized JSONObject describe(JSONObject session, String status) throws JSONException {
+    return session.put("role", guest ? "Internet listener" : "Host")
+        .put("transport", "Internet").put("message", status)
+        .put("peers", peers).put("allowGuestEdits", false);
+  }
+
+  private void countMembers(JSONObject frame) {
+    JSONArray members = frame.optJSONArray("members");
+    if (members != null) peers = Math.max(0, members.length() - 1);
   }
 
   synchronized boolean isGuest() { return guest && !closed; }
@@ -105,6 +143,7 @@ final class YtmRoom extends WebSocketListener {
       switch (msg.getString("t")) {
         case "welcome":
           member = msg.getString("you");
+          countMembers(msg);
           if (guest) {
             if (member.equals(msg.getString("host"))) {
               finish("This room no longer has a host.");
@@ -114,6 +153,7 @@ final class YtmRoom extends WebSocketListener {
             receiveClock(msg.optJSONObject("state"));
             receiveClock(msg.optJSONObject("tick"));
             ready = true;
+            handshake.countDown();
             show("Connected. Waiting for playback…");
             break;
           }
@@ -123,6 +163,7 @@ final class YtmRoom extends WebSocketListener {
           }
           ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
           ready = true;
+          handshake.countDown();
           show("Play a song in Morphe Music.");
           break;
         case "state":
@@ -130,6 +171,7 @@ final class YtmRoom extends WebSocketListener {
           if (guest && ready) receiveClock(msg);
           break;
         case "members":
+          countMembers(msg);
           if (guest && ready && member.equals(msg.getString("host"))) {
             guest = false;
             ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
@@ -162,6 +204,8 @@ final class YtmRoom extends WebSocketListener {
   private void finish(String why) {
     if (closed) return;
     closed = true;
+    failure = why;
+    handshake.countDown();
     if (socket != null) socket.close(1000, null);
     listener.ended(this, why);
   }

@@ -415,7 +415,7 @@ public class JamService extends Service {
 
   public JSONObject state() {
     try {
-      return ok()
+      JSONObject session = ok()
         .put("transportLifecycle", nearby == null ? new JSONObject().put("session", "IDLE") : nearby.lifecycle.snapshot())
         .put("role", role)
         .put("transport", transport)
@@ -436,6 +436,8 @@ public class JamService extends Service {
         .put("vpnActive", vpnActive)
         .put("lanRoute", lanRoute)
         .put("transportRoute", lanRoute);
+      YtmRoom room = desktopRoom;
+      return room == null ? session : room.describe(session, desktopStatus);
     } catch (Exception e) {
       return error("State unavailable");
     }
@@ -1094,15 +1096,37 @@ public class JamService extends Service {
     }
   }
 
+  // Binder calls arrive on a worker thread. Only return a usable room after the relay accepts it.
+  private JSONObject enterInternet(String code) throws Exception {
+    YtmRoom room;
+    synchronized (lifecycle) {
+      if (desktopRoom == null) {
+        if (!"Idle".equals(role)) return error("Leave the nearby room first.");
+        startDesktopRoom(code);
+      }
+      room = desktopRoom;
+      if (!room.matches(code)) return error("Leave your current internet room first.");
+    }
+    String failure = room.awaitWelcome();
+    return failure == null ? view() : error(failure);
+  }
+
   public JSONObject dispatch(JSONObject request) throws Exception {
     if ("HELLO".equals(request.optString("op"))) return ok();
     if ("STATE".equals(request.optString("op"))) return state();
-    if ("HOST".equals(request.optString("op"))) {
+    if ("HOST".equals(request.optString("op"))) return enterInternet(null);
+    if ("HOST_NEARBY".equals(request.optString("op"))) {
       host(request.optString("transport", "Auto"));
       return view();
     }
     if ("JOIN".equals(request.optString("op"))) {
       String value = request.getString("invite").trim();
+      String code = YtmRoom.normalizeCode(value);
+      if (code != null) return enterInternet(code);
+      if (value.startsWith("morphejam://room/") || value.startsWith("ytm-rs://"))
+        return error("Enter the six-character internet room code.");
+      if (!value.startsWith("morphejam://") && !value.replaceAll("[\\s-]", "").matches("(?i)[A-HJ-NP-Z2-9]{8}"))
+        return error("Enter the six-character internet room code.");
       if (!value.startsWith("morphejam://")) return joinCode(
         value,
         request.optString("transport", "Auto")
@@ -1112,7 +1136,10 @@ public class JamService extends Service {
     }
     if ("INVITE".equals(request.optString("op"))) {
       Invitation currentInvite = invitation;
-      String value = invite();
+      YtmRoom internet = desktopRoom;
+      String code = internet == null ? null : internet.inviteCode();
+      if (internet != null && code == null) return error("Only a connected host can share a room code.");
+      String value = internet == null ? invite() : "morphejam://room/" + code;
       if (value.isEmpty()) return error("Only the host can invite");
       com.google.zxing.common.BitMatrix bits =
         new com.google.zxing.MultiFormatWriter().encode(
@@ -1145,6 +1172,10 @@ public class JamService extends Service {
         );
       synchronized (lifecycle) {
         try {
+          if (internet != null) {
+            if (desktopRoom != internet || !code.equals(internet.inviteCode())) return error("Room ended");
+            return reply.put("code", code);
+          }
           // Endpoint hints can refresh while the QR bitmap is being encoded.
           if (
             currentInvite == null || invitation != currentInvite
@@ -1172,6 +1203,7 @@ public class JamService extends Service {
       return view();
     }
     if ("GUEST_EDITS".equals(request.optString("op"))) {
+      if (desktopRoom != null) return error("The host controls playback in internet rooms.");
       if (!"Host".equals(role)) return error(
         "Only the host can change permissions"
       );

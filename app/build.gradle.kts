@@ -5,7 +5,7 @@ android {
     namespace = "app.morphe.jam.companion"
     compileSdk = 36
     if (sideBySide) sourceSets["main"].java.srcDir("src/sideBySide/java")
-    defaultConfig { applicationId = if (sideBySide) "io.github.anwarulislam.jamlayer" else "app.morphe.jam.companion"; minSdk = 26; targetSdk = 37; versionCode = 11; versionName = "1.2.0-internet"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
+    defaultConfig { applicationId = if (sideBySide) "io.github.anwarulislam.jamlayer" else "app.morphe.jam.companion"; minSdk = 26; targetSdk = 37; versionCode = 12; versionName = "1.3.0-internet"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
     signingConfigs {
         create("release") {
@@ -24,5 +24,6 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.83")
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("org.json:json:20240303")
 }

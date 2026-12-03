@@ -47,6 +47,10 @@ public class InternetPlaybackTest {
 
   @Test public void normalizesDesktopCodesAndRejectsNearbyInvitations() {
     assertEquals("ABC234", YtmRoom.normalizeCode(" abc-234 "));
+    assertEquals("ABC234", YtmRoom.normalizeCode("morphejam://room/abc234"));
+    assertEquals("ABC234", YtmRoom.normalizeCode("ytm-rs://jam/ABC234"));
+    assertEquals("ABC234", YtmRoom.normalizeCode("https://grapedjuice.github.io/ytm-rs/jam/?c=ABC234"));
+    assertNull(YtmRoom.normalizeCode("morphejam://room/ABC234/path"));
     assertNull(YtmRoom.normalizeCode("morphejam://ABC234"));
     assertNull(YtmRoom.normalizeCode("000000"));
   }

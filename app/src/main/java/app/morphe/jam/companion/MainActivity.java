@@ -72,11 +72,7 @@ public class MainActivity extends Activity {
       }
       // Android restores the outstanding activity result across recreation.
       if (scanStarted) return;
-      if (
-        checkSelfPermission("android.permission.CAMERA") !=
-        PackageManager.PERMISSION_GRANTED
-      ) requestPermissions(new String[] { "android.permission.CAMERA" }, 3);
-      else scan();
+      joinInternet();
       return;
     }
     LinearLayout body = new LinearLayout(this);
@@ -140,29 +136,37 @@ public class MainActivity extends Activity {
     handler.post(refresh);
   }
 
-  private void startInternet(String code) {
+  private boolean startInternet(String code) {
     if (getSharedPreferences("pair", 0).getString("cap", "").isEmpty()) {
       JamService.desktopStatus = "Pair this companion in Morphe Music first.";
-      return;
+      return false;
     }
     JamService service = JamService.active;
     if (service != null && (!"Idle".equals(service.state().optString("role")) ||
         service.inInternetRoom())) {
       Toast.makeText(this, "Leave your current room first.", Toast.LENGTH_SHORT).show();
-      return;
+      return false;
     }
     Intent start = JamService.startIntent(this);
     if (code == null) start.setAction(JamService.HOST_DESKTOP);
     else start.setAction(JamService.JOIN_INTERNET).putExtra("code", code);
     startForegroundService(start);
+    return true;
   }
 
   private void joinInternet() {
     EditText input = new EditText(this);
     input.setSingleLine();
     input.setHint("Six-character room code");
-    AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Join internet room")
-      .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Join", null).create();
+    AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Join with a room code")
+      .setView(input).setNegativeButton("Cancel", (d, w) -> { if (scanning) finish(); })
+      .setPositiveButton("Join", null);
+    if (scanning) builder.setNeutralButton("Scan QR", (d, w) -> {
+      if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED)
+        requestPermissions(new String[] { "android.permission.CAMERA" }, 3);
+      else scan();
+    }).setOnCancelListener(d -> finish());
+    AlertDialog dialog = builder.create();
     dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
       .setOnClickListener(v -> {
         String code = YtmRoom.normalizeCode(input.getText().toString());
@@ -170,8 +174,13 @@ public class MainActivity extends Activity {
           input.setError("Enter the six-character internet room code.");
           return;
         }
-        dialog.dismiss();
-        startInternet(code);
+        if (startInternet(code)) {
+          dialog.dismiss();
+          if (scanning) {
+            setResult(RESULT_OK);
+            finish();
+          }
+        }
       }));
     dialog.show();
   }
@@ -307,7 +316,7 @@ public class MainActivity extends Activity {
       if (result == RESULT_OK && data != null) {
         String invite = data.getStringExtra("invite");
         try {
-          new Invitation(invite);
+          if (YtmRoom.normalizeCode(invite) == null) new Invitation(invite);
           pendingInvite = invite;
           startForegroundService(JamService.startIntent(this));
           joinWhenReady(invite, 20);
@@ -326,7 +335,12 @@ public class MainActivity extends Activity {
   private void joinWhenReady(String invite, int attempts) {
     JamService s = JamService.active;
     if (s != null) {
-      s.join(invite, "Auto");
+      String code = YtmRoom.normalizeCode(invite);
+      if (code == null) s.join(invite, "Auto");
+      else if (!startInternet(code)) {
+        finish();
+        return;
+      }
       setResult(RESULT_OK);
       finish();
     } else if (attempts > 0) handler.postDelayed(

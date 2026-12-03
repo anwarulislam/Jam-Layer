@@ -178,7 +178,7 @@ public final class ScanActivity
           )
         )
       );
-      new Invitation(result.getText());
+      if (YtmRoom.normalizeCode(result.getText()) == null) new Invitation(result.getText());
       done = true;
       active.setPreviewCallback(null);
       setResult(RESULT_OK, new Intent().putExtra("invite", result.getText()));

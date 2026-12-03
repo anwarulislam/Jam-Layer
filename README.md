@@ -11,10 +11,11 @@ Enable **Jam queue sharing** in Morphe Music, confirm the selected package, then
 
 ## Listen over the internet
 
-1. On the host, open **Jam Layer for ytm-rs → Host internet room** (phone) or **Listen together → Start** (desktop). Share the six-character code.
-2. On another phone, open **Jam Layer for ytm-rs → Join internet room** and enter the code. Desktop listeners enter it under **Listen together**. Use the companion for internet rooms. The Jam buttons inside Morphe Music handle nearby sessions.
-3. Change tracks, pause, or seek on the host. A phone guest adds a missing track to its own Music queue and follows the host's position. The song must be playable on that device.
-4. In the companion, tap **Leave or end internet room** when finished. Leaving as a guest keeps the room available to the others. Ending as host closes the room. If your connection drops, rejoin an active room or start a new one.
+1. Start a Jam in Morphe Music, tap **Invite people**, and copy the six-character code. You can also use **Host internet room** in the companion or **Listen together → Start** in desktop ytm-rs.
+2. Desktop listeners enter the code under **Listen together**. On a phone, enter the same six characters under **Jam Layer for ytm-rs → Join internet room**.
+3. To join from an existing Morphe Music install, open **Jam → Join with code → Scan QR**. Jam Layer opens a six-character input with a separate camera option. You can also paste `morphejam://room/ABC234` directly into the Music dialog, replacing `ABC234` with your room code. For bare six-character input directly in that dialog, repatch Music with the [optional Manager bundle](music-patch/README.md).
+4. Change tracks, pause, or seek on the host. A phone guest adds a missing track to its own Music queue and follows the host's position. The song must be playable on that device.
+5. In the companion, tap **Leave or end internet room** when finished. Leaving as a guest keeps the room available to the others. Ending as host closes the room. If your connection drops, rejoin an active room or start a new one.
 
 Phone-hosted internet rooms use host-only controls. Anyone with the code can join while the room is open. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
 
