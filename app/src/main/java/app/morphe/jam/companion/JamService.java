@@ -23,7 +23,7 @@ public class JamService extends Service {
   private volatile boolean destroyed;
   private volatile YtmRoom desktopRoom;
   static volatile String desktopStatus = "";
-  static final String HOST_DESKTOP = "host-ytmrs";
+  static final String HOST_DESKTOP = "host-ytmrs", JOIN_INTERNET = "join-internet";
   private String selectedMode = "Auto";
   private volatile JSONObject sharedQueue;
   private volatile long discoveryStarted;
@@ -104,7 +104,7 @@ public class JamService extends Service {
   }
 
   public static Intent startIntent(Context c) {
-    return new Intent(c, io.github.anwarulislam.jamlayer.JamService.class).putExtra(
+    return new Intent().setClassName(c, c.getPackageName() + ".JamService").putExtra(
       "cap",
       c.getSharedPreferences("pair", 0).getString("cap", "")
     );
@@ -156,7 +156,17 @@ public class JamService extends Service {
         YtmRoom room = desktopRoom;
         if (room != null) {
           try {
-            room.publish(music(new JSONObject().put("op", "SNAPSHOT")), SystemClock.elapsedRealtime());
+            JSONObject local = music(new JSONObject().put("op", "SNAPSHOT"));
+            long now = SystemClock.elapsedRealtime();
+            if (room.isGuest()) {
+              JSONObject action = room.follow(local, now);
+              if (action != null && desktopRoom == room && room.isGuest()) {
+                JSONObject result = music(action);
+                if (!result.optBoolean("ok")) room.playerError(result.optString("error"));
+              }
+            } else {
+              room.publish(local, now);
+            }
           } catch (Exception e) {
             room.unavailable();
           }
@@ -322,7 +332,9 @@ public class JamService extends Service {
       .setSmallIcon(R.drawable.ic_jam_notification)
       .setContentTitle("Jam Layer")
       .setContentText("Manage your Jam in YouTube Music");
-    boolean desktop = desktopRoom != null || (i != null && HOST_DESKTOP.equals(i.getAction()));
+    boolean join = i != null && JOIN_INTERNET.equals(i.getAction());
+    boolean internetStart = join || (i != null && HOST_DESKTOP.equals(i.getAction()));
+    boolean desktop = desktopRoom != null || internetStart;
     if (desktop) {
       player = getPackageManager().getLaunchIntentForPackage(getPackageName());
       notification.setContentText("Manage your ytm-rs room in Jam Layer");
@@ -346,10 +358,12 @@ public class JamService extends Service {
       return START_NOT_STICKY;
     }
     bindMusic();
-    if (i != null && HOST_DESKTOP.equals(i.getAction())) {
+    if (internetStart) {
       synchronized (lifecycle) {
         if (desktopRoom == null && "Idle".equals(role)) {
-          startDesktopRoom();
+          String code = join ? YtmRoom.normalizeCode(i.getStringExtra("code")) : null;
+          if (join && code == null) desktopStatus = "Enter a valid six-character room code.";
+          else startDesktopRoom(code);
         }
       }
     }
@@ -371,7 +385,7 @@ public class JamService extends Service {
     });
   }
 
-  private void startDesktopRoom() {
+  private void startDesktopRoom(String code) {
     desktopStatus = "Connecting to the ytm-rs relay…";
     YtmRoom room = new YtmRoom(new YtmRoom.Listener() {
       public void status(YtmRoom source, String text) {
@@ -391,10 +405,12 @@ public class JamService extends Service {
           }
         });
       }
-    });
+    }, SystemClock::elapsedRealtime);
     desktopRoom = room;
     wakeLock.acquire(12 * 60 * 60 * 1000L);
-    room.connect(prefs().getString("relay", YtmRoom.DEFAULT_RELAY));
+    String relay = prefs().getString("relay", YtmRoom.DEFAULT_RELAY);
+    if (code == null) room.connect(relay);
+    else room.join(relay, code);
   }
 
   public JSONObject state() {
@@ -1238,6 +1254,8 @@ public class JamService extends Service {
       }
     }
   }
+
+  boolean inInternetRoom() { return desktopRoom != null; }
 
   void endDesktopRoom() {
     synchronized (lifecycle) {

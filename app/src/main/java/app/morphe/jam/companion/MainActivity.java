@@ -9,7 +9,7 @@ import app.morphe.jam.ipc.Trust;
 import java.util.*;
 
 /** Permission and camera broker. Session and queue controls live inside YouTube Music. */
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private TextView status, roomStatus;
@@ -22,7 +22,8 @@ public final class MainActivity extends Activity {
       if (roomStatus != null) roomStatus.setText(JamService.desktopStatus);
       if (status != null) {
         JamService s = JamService.active;
-        if (s == null) status.setText(
+        if (s != null && s.inInternetRoom()) status.setText("");
+        else if (s == null) status.setText(
           "Ready to connect\nStart or join a Jam from YouTube Music's player."
         );
         else {
@@ -100,7 +101,7 @@ public final class MainActivity extends Activity {
     body.addView(title);
     TextView description = new TextView(this);
     description.setText(
-      "Pair this companion in Morphe Music, play a song, then host a room here. Desktop listeners can join with the code."
+      "Pair in Morphe Music and play a song to initialize the player. Host or join here to listen with Morphe or ytm-rs over the internet."
     );
     description.setTextSize(16);
     description.setPadding(0, 24, 0, 32);
@@ -109,20 +110,9 @@ public final class MainActivity extends Activity {
     roomStatus.setTextSize(20);
     roomStatus.setTextIsSelectable(true);
     body.addView(roomStatus);
-    button(body, "Host a ytm-rs room", () -> {
-      if (getSharedPreferences("pair", 0).getString("cap", "").isEmpty()) {
-        roomStatus.setText("Pair this companion in Morphe Music first.");
-        JamService.desktopStatus = roomStatus.getText().toString();
-        return;
-      }
-      JamService service = JamService.active;
-      if (service != null && !"Idle".equals(service.state().optString("role"))) {
-        JamService.desktopStatus = "End your nearby Jam before hosting a ytm-rs room.";
-        return;
-      }
-      startForegroundService(JamService.startIntent(this).setAction(JamService.HOST_DESKTOP));
-    });
-    button(body, "End ytm-rs room", () -> {
+    button(body, "Host internet room", () -> startInternet(null));
+    button(body, "Join internet room", this::joinInternet);
+    button(body, "Leave or end internet room", () -> {
       JamService service = JamService.active;
       if (service != null) service.endDesktopRoom();
     });
@@ -148,6 +138,42 @@ public final class MainActivity extends Activity {
     });
     if (!Intent.ACTION_MAIN.equals(getIntent().getAction())) permissions();
     handler.post(refresh);
+  }
+
+  private void startInternet(String code) {
+    if (getSharedPreferences("pair", 0).getString("cap", "").isEmpty()) {
+      JamService.desktopStatus = "Pair this companion in Morphe Music first.";
+      return;
+    }
+    JamService service = JamService.active;
+    if (service != null && (!"Idle".equals(service.state().optString("role")) ||
+        service.inInternetRoom())) {
+      Toast.makeText(this, "Leave your current room first.", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    Intent start = JamService.startIntent(this);
+    if (code == null) start.setAction(JamService.HOST_DESKTOP);
+    else start.setAction(JamService.JOIN_INTERNET).putExtra("code", code);
+    startForegroundService(start);
+  }
+
+  private void joinInternet() {
+    EditText input = new EditText(this);
+    input.setSingleLine();
+    input.setHint("Six-character room code");
+    AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Join internet room")
+      .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Join", null).create();
+    dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+      .setOnClickListener(v -> {
+        String code = YtmRoom.normalizeCode(input.getText().toString());
+        if (code == null) {
+          input.setError("Enter the six-character internet room code.");
+          return;
+        }
+        dialog.dismiss();
+        startInternet(code);
+      }));
+    dialog.show();
   }
 
   private void chooseRelay() {

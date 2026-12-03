@@ -37,12 +37,16 @@ jobs:
           JAM_KEYSTORE_PASSWORD: ${{ secrets.JAM_KEYSTORE_PASSWORD }}
           JAM_KEY_ALIAS: ${{ secrets.JAM_KEY_ALIAS }}
           JAM_KEY_PASSWORD: ${{ secrets.JAM_KEY_PASSWORD }}
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk jam-layer-morphe-default.apk
+          ./gradlew -PsideBySide=true :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk jam-layer-ytmrs.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
+          gh release create "$RELEASE_TAG" jam-layer-morphe-default.apk jam-layer-ytmrs.apk \
             --repo "$GITHUB_REPOSITORY" --title "Jam Layer $RELEASE_TAG" \
             --notes "Signed Jam Layer APK. See the repository README for compatible patch source and installation notes."

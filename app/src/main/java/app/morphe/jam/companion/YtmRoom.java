@@ -2,7 +2,9 @@ package app.morphe.jam.companion;
 
 import java.net.URI;
 import java.security.SecureRandom;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -13,7 +15,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** One phone-hosted ytm-rs v1 session. Morphe remains the source of playback state. */
+/** An internet room shared by desktop ytm-rs and paired Morphe players. */
 final class YtmRoom extends WebSocketListener {
   static final String DEFAULT_RELAY = "wss://ytm-rs-jam.grapedjuice.workers.dev";
   private static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -28,6 +30,11 @@ final class YtmRoom extends WebSocketListener {
   }
 
   private final Listener listener;
+  private final LongSupplier monotonic;
+  private final InternetPlayback playback = new InternetPlayback();
+  private boolean guest;
+  private String member;
+  private long serverOffset;
   private String code;
   private WebSocket socket;
   private boolean ready, closed;
@@ -36,7 +43,12 @@ final class YtmRoom extends WebSocketListener {
   private boolean lastPlaying;
 
   YtmRoom(Listener listener) {
+    this(listener, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+  }
+
+  YtmRoom(Listener listener, LongSupplier monotonic) {
     this.listener = listener;
+    this.monotonic = monotonic;
   }
 
   static String relayBase(String input) {
@@ -48,12 +60,38 @@ final class YtmRoom extends WebSocketListener {
     return "wss://" + uri.getRawAuthority();
   }
 
+  static boolean isVideo(String id) { return VIDEO.matcher(id).matches(); }
+
+  static String normalizeCode(String input) {
+    if (input == null) return null;
+    String value = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+    if (value.length() != 6) return null;
+    for (int i = 0; i < 6; i++) if (ALPHABET.indexOf(value.charAt(i)) < 0) return null;
+    return value;
+  }
+
+  synchronized void join(String relay, String invite) {
+    code = normalizeCode(invite);
+    if (code == null) {
+      finish("Enter a valid six-character internet room code.");
+      return;
+    }
+    guest = true;
+    open(relay);
+  }
+
+  synchronized boolean isGuest() { return guest && !closed; }
+
   synchronized void connect(String relay) {
+    StringBuilder value = new StringBuilder(6);
+    for (int i = 0; i < 6; i++) value.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
+    code = value.toString();
+    open(relay);
+  }
+
+  private void open(String relay) {
     try {
-      StringBuilder value = new StringBuilder(6);
-      for (int i = 0; i < 6; i++) value.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
-      code = value.toString();
-      String url = relayBase(relay) + "/jam/" + code + "?create=1&name=Morphe&v=1";
+      String url = relayBase(relay) + "/jam/" + code + "?create=" + (guest ? "0" : "1") + "&name=Morphe&v=1";
       socket = CLIENT.newWebSocket(new Request.Builder().url(url).build(), this);
     } catch (IllegalArgumentException e) {
       finish("Invalid relay address. Check the relay in Jam Layer.");
@@ -66,13 +104,37 @@ final class YtmRoom extends WebSocketListener {
       JSONObject msg = new JSONObject(text);
       switch (msg.getString("t")) {
         case "welcome":
-          if (!msg.getString("you").equals(msg.getString("host"))) {
+          member = msg.getString("you");
+          if (guest) {
+            if (member.equals(msg.getString("host"))) {
+              finish("This room no longer has a host.");
+              return;
+            }
+            serverOffset = msg.getLong("now") - monotonic.getAsLong();
+            receiveClock(msg.optJSONObject("state"));
+            receiveClock(msg.optJSONObject("tick"));
+            ready = true;
+            show("Connected. Waiting for playback…");
+            break;
+          }
+          if (!member.equals(msg.getString("host"))) {
             finish("The relay did not grant hosting. Start another room.");
             return;
           }
           ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
           ready = true;
           show("Play a song in Morphe Music.");
+          break;
+        case "state":
+        case "tick":
+          if (guest && ready) receiveClock(msg);
+          break;
+        case "members":
+          if (guest && ready && member.equals(msg.getString("host"))) {
+            guest = false;
+            ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
+            show("The previous host left. This phone now hosts the room.");
+          }
           break;
         case "error":
           finish("Relay: " + msg.optString("code", "error") + ". Start another room.");
@@ -106,7 +168,7 @@ final class YtmRoom extends WebSocketListener {
 
   synchronized void end() {
     if (closed) return;
-    if (ready) socket.send("{\"t\":\"end\"}");
+    if (ready) socket.send(guest ? "{\"t\":\"bye\"}" : "{\"t\":\"end\"}");
     finish("The room has ended.");
   }
 
@@ -116,8 +178,28 @@ final class YtmRoom extends WebSocketListener {
     lastStatus = status;
   }
 
+  private void receiveClock(JSONObject sample) throws JSONException {
+    long now = monotonic.getAsLong();
+    playback.update(sample, now + serverOffset, now);
+  }
+
+  synchronized JSONObject follow(JSONObject local, long now) throws JSONException {
+    if (!ready || closed || !guest) return null;
+    JSONObject action = playback.next(local, now);
+    show(playback.message());
+    return action;
+  }
+
+  synchronized void playerError(String reason) {
+    if (!closed && guest) show("Morphe Music: " + reason);
+  }
+
   synchronized void unavailable() {
     if (!ready || closed) return;
+    if (guest) {
+      show("Open the paired Morphe Music player to listen.");
+      return;
+    }
     if (lastVideo != null && lastPlaying) {
       // Stop guests from running ahead while the phone's player is unavailable.
       try {
@@ -131,6 +213,7 @@ final class YtmRoom extends WebSocketListener {
 
   synchronized void publish(JSONObject snapshot, long now) throws JSONException {
     if (!ready || closed) return;
+    if (guest) return;
     JSONObject state = state(snapshot, now);
     if (state == null) {
       unavailable();
@@ -157,7 +240,7 @@ final class YtmRoom extends WebSocketListener {
     lastPosition = pos;
     lastPlaying = playing;
     sentAt = now;
-    show("Enter this code in ytm-rs under Listen together.");
+    show("Join in Jam Layer or in ytm-rs under Listen together.");
   }
 
   private void sendTick(String vid, long pos, boolean playing) throws JSONException {

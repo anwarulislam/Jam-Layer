@@ -1,4 +1,4 @@
 package io.github.anwarulislam.jamlayer;
 
-// Morphe binds to <paired package>.JamService.
+// Morphe addresses this component by the selected application ID.
 public final class JamService extends app.morphe.jam.companion.JamService {}

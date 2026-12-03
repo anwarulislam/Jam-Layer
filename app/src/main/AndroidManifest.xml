@@ -29,8 +29,8 @@
     </queries>
     <application android:label="Jam Layer for ytm-rs" android:icon="@mipmap/ic_jam" android:roundIcon="@mipmap/ic_jam" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
         <!-- Opened explicitly by YTM for permissions, pairing and scanning. -->
-        <activity android:name=".MainActivity" android:exported="true" android:excludeFromRecents="true"/>
-        <activity-alias android:name="${applicationId}.MainActivity" android:targetActivity=".MainActivity" android:exported="true">
+        <activity android:name="${applicationId}.MainActivity" android:exported="true" android:excludeFromRecents="true"/>
+        <activity-alias android:name="${applicationId}.Launcher" android:targetActivity="${applicationId}.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

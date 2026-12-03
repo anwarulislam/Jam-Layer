@@ -1,17 +1,22 @@
 # Jam Layer for ytm-rs
 
-[Download the signed companion APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-ytmrs.apk)
+Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-Fi or mobile data. Each device streams its own audio. The Cloudflare Worker shares playback state, queue information and room membership.
 
-This fork lets Morphe Music host a Listen together room for ytm-rs desktop listeners. Everyone streams the music on their own device. The Cloudflare relay receives the shared queue and playback position. Anyone with the room code can join while the room is open.
+## Install and pair
 
-1. Install the APK on the phone. It can coexist with the original Jam Layer.
-2. In Morphe Music's player settings, enable Jam queue sharing. Set the companion package to `io.github.anwarulislam.jamlayer` and pair from the player's Jam controls. This requires a Morphe build that supports selecting the companion package.
-3. Play a song locally in Morphe Music. Open **Jam Layer for ytm-rs** from the Android launcher and tap **Host a ytm-rs room**.
-4. On the computer, open **Listen together** in ytm-rs and enter the six-character code. Play, pause, seek, and skip from the phone. Tap **End ytm-rs room** in the companion to finish.
+- **Updating this fork or keeping upstream Jam Layer installed?** [Download the side-by-side APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-ytmrs.apk). In Morphe Music, select `io.github.anwarulislam.jamlayer` as the Jam companion package.
+- **Does your Morphe build only recognize the original companion?** [Download the default-package APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). This build uses Morphe's default `app.morphe.jam.companion` package. If upstream Jam Layer is installed, uninstall that companion first because the signing keys differ. Keep Morphe Music installed.
 
-This release supports phone-hosted listening with host-only controls. The nearby Host and Join actions inside Morphe still use Jam Layer's local protocol. If the internet connection drops, start a fresh desktop room and share its new code.
+Enable **Jam queue sharing** in Morphe Music, confirm the selected package, then pair from its Jam controls. Open Morphe Music and play a song locally once to initialize the player on each phone.
 
-The default relay is the one used by stock ytm-rs. To use your own Cloudflare deployment, set **Relay address** in the companion before hosting and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin. Each client gets its audio directly from YouTube Music.
+## Listen over the internet
+
+1. On the host, open **Jam Layer for ytm-rs → Host internet room** (phone) or **Listen together → Start** (desktop). Share the six-character code.
+2. On another phone, open **Jam Layer for ytm-rs → Join internet room** and enter the code. Desktop listeners enter it under **Listen together**. Use the companion for internet rooms. The Jam buttons inside Morphe Music handle nearby sessions.
+3. Change tracks, pause, or seek on the host. A phone guest adds a missing track to its own Music queue and follows the host's position. The song must be playable on that device.
+4. In the companion, tap **Leave or end internet room** when finished. Leaving as a guest keeps the room available to the others. Ending as host closes the room. If your connection drops, rejoin an active room or start a new one.
+
+Phone-hosted internet rooms use host-only controls. Anyone with the code can join while the room is open. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
 
 ## Upstream nearby Jam Layer
 

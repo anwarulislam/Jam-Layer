@@ -53,6 +53,107 @@ public class YtmRoomTest {
     }
   }
 
+  private static YtmRoom observed(BlockingQueue<String> notices) {
+    return new YtmRoom(new YtmRoom.Listener() {
+      public void status(YtmRoom source, String text) { notices.offer(text); }
+      public void ended(YtmRoom source, String why) { notices.offer(why); }
+    });
+  }
+
+  @Test public void twoInternetCompanionsJoinFollowAndLeaveOverThePublicRelay() throws Exception {
+    String relay = System.getenv("YTMRS_SMOKE_RELAY");
+    Assume.assumeTrue(relay != null && !relay.isEmpty());
+    BlockingQueue<String> hosts = new LinkedBlockingQueue<>(), guests = new LinkedBlockingQueue<>();
+    YtmRoom host = observed(hosts), guest = observed(guests);
+    try {
+      host.connect(relay);
+      String welcome = hosts.poll(15, TimeUnit.SECONDS);
+      assertNotNull(welcome);
+      String code = welcome.substring(5, 11);
+      host.publish(snapshot(VIDEO, 20000, false), 5000);
+      guest.join(relay, code);
+      String joined = guests.poll(15, TimeUnit.SECONDS);
+      assertNotNull(joined);
+      assertTrue(joined, joined.contains("Connected"));
+      JSONObject local = InternetPlaybackTest.local(VIDEO, false, 0, VIDEO);
+      JSONObject action = null;
+      for (int i = 0; i < 50 && action == null; i++) {
+        action = guest.follow(local, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+        if (action == null) Thread.sleep(100);
+      }
+      assertNotNull(action);
+      assertEquals("SEEK", action.getString("op"));
+      assertEquals(20000, action.getLong("position"));
+      guest.end();
+
+      // A second join succeeds after the first guest leaves. The host still owns the room.
+      guests.clear();
+      YtmRoom second = observed(guests);
+      try {
+        second.join(relay, code);
+        String again = guests.poll(15, TimeUnit.SECONDS);
+        assertNotNull(again);
+        assertTrue(again, again.contains("Connected"));
+        host.end();
+        assertEquals("The room has ended.", guests.poll(15, TimeUnit.SECONDS));
+      } finally { second.end(); }
+    } finally {
+      guest.end();
+      host.end();
+    }
+  }
+
+  @Test public void phoneFollowsDesktopProtocolHostAcrossTrackChanges() throws Exception {
+    String relay = System.getenv("YTMRS_SMOKE_RELAY");
+    Assume.assumeTrue(relay != null && !relay.isEmpty());
+    java.security.SecureRandom random = new java.security.SecureRandom();
+    String alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    StringBuilder code = new StringBuilder();
+    for (int i = 0; i < 6; i++) code.append(alphabet.charAt(random.nextInt(alphabet.length())));
+    OkHttpClient client = new OkHttpClient();
+    BlockingQueue<String> frames = new LinkedBlockingQueue<>(), notices = new LinkedBlockingQueue<>();
+    WebSocket host = client.newWebSocket(new Request.Builder().url(YtmRoom.relayBase(relay) +
+        "/jam/" + code + "?create=1&name=DesktopTest&v=1").build(), new WebSocketListener() {
+      @Override public void onMessage(WebSocket ws, String text) { frames.offer(text); }
+    });
+    YtmRoom phone = observed(notices);
+    try {
+      assertEquals("welcome", new JSONObject(frames.poll(20, TimeUnit.SECONDS)).getString("t"));
+      JSONObject state = new JSONObject().put("t", "state").put("vid", VIDEO)
+          .put("queue", new JSONArray().put(new JSONObject().put("id", VIDEO)
+              .put("title", "Desktop track").put("artists", new JSONArray()).put("thumbs", new JSONArray())))
+          .put("index", 0).put("pos", 32000).put("playing", false).put("by", new JSONObject());
+      host.send(state.toString());
+      phone.join(relay, code.toString());
+      String welcome = notices.poll(20, TimeUnit.SECONDS);
+      assertNotNull(welcome);
+      assertTrue(welcome, welcome.contains("Connected"));
+      JSONObject local = InternetPlaybackTest.local(VIDEO, false, 0, VIDEO);
+      JSONObject seek = awaitAction(phone, local, "SEEK");
+      assertEquals(32000, seek.getLong("position"));
+      String next = InternetPlaybackTest.B;
+      state.getJSONArray("queue").getJSONObject(0).put("id", next);
+      host.send(state.put("vid", next).put("playing", true).put("pos", 2000).toString());
+      JSONObject load = awaitAction(phone, local, "PLAY_NEXT");
+      assertEquals(next, load.getString("videoId"));
+    } finally {
+      phone.end();
+      host.send("{\"t\":\"end\"}");
+      host.close(1000, null);
+      client.dispatcher().executorService().shutdown();
+      client.connectionPool().evictAll();
+    }
+  }
+
+  private static JSONObject awaitAction(YtmRoom phone, JSONObject local, String expected) throws Exception {
+    for (int i = 0; i < 100; i++) {
+      JSONObject action = phone.follow(local, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+      if (action != null && expected.equals(action.getString("op"))) return action;
+      Thread.sleep(50);
+    }
+    throw new AssertionError("Missing local playback command: " + expected);
+  }
+
   /** Opt-in smoke test with a private, short-lived room on a real ytm-rs relay. */
   @Test public void desktopGuestReceivesStateTicksAndRoomEnd() throws Exception {
     String relay = System.getenv("YTMRS_SMOKE_RELAY");

@@ -1,8 +1,11 @@
 plugins { id("com.android.application") }
+// The default is visible to Morphe builds that only recognize the upstream package.
+val sideBySide = providers.gradleProperty("sideBySide").map(String::toBoolean).orElse(false).get()
 android {
     namespace = "app.morphe.jam.companion"
     compileSdk = 36
-    defaultConfig { applicationId = "io.github.anwarulislam.jamlayer"; minSdk = 26; targetSdk = 37; versionCode = 10; versionName = "1.1.1-ytmrs.1"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
+    if (sideBySide) sourceSets["main"].java.srcDir("src/sideBySide/java")
+    defaultConfig { applicationId = if (sideBySide) "io.github.anwarulislam.jamlayer" else "app.morphe.jam.companion"; minSdk = 26; targetSdk = 37; versionCode = 11; versionName = "1.2.0-internet"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
     signingConfigs {
         create("release") {
