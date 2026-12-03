@@ -6,7 +6,7 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 
 1. Install or update [the Jam Layer APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). Its Android package is `app.morphe.jam.companion`. Updates from this fork's default-package build use the same signing key. Android requires uninstalling a differently signed upstream companion before switching to this fork.
 2. For session-wide song and album selection, patch YouTube Music 9.15.51 with the [Morphe 2.4.0-based preview](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.5.3/jam-session-music-1.5.3.mpp) and enable **Jam queue sharing**. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player. The [upstream contribution](https://github.com/MorpheApp/morphe-patches/pull/5791) is under review.
-3. For desktop, install the [session-capable Apple silicon build](https://github.com/anwarulislam/ytm-rs/releases/tag/jam-macos-4).
+3. For desktop, install the [session-capable Apple silicon build](https://github.com/anwarulislam/ytm-rs/releases/tag/jam-macos-6).
 
 ## Listen over the internet
 
