@@ -5,17 +5,14 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 ## Install and pair
 
 1. Install or update [the Jam Layer APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). Its Android package is `app.morphe.jam.companion`. Updates from this fork's default-package build use the same signing key. Android requires uninstalling a differently signed upstream companion before switching to this fork.
-2. To update the Join field and the guest-control switch **inside Music**, select the [1.4.0 Music patch bundle](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.4.0/jam-layer-music-1.4.0.mpp) in Morphe Manager. Repatch your supported Music APK with **Jam queue sharing** enabled. Use your existing Manager signing setup.
-3. Enable Jam queue sharing in Morphe Music and pair the companion if prompted. Start a song locally on each phone to initialize its player.
+2. Use the official Morphe Music patches with **Jam queue sharing** enabled. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player.
 
 ## Listen over the internet
 
-1. Start a Jam in Morphe Music and open **Invite people**, or start a room in desktop ytm-rs under **Listen together**. Share the six-character code.
-2. In Music, choose **Join with code** and enter those six characters. In ytm-rs, enter them under **Listen together**. The companion's **Join internet room** also accepts the same code.
-3. The Android host can turn **Guest edits** on or off in the Music Jam panel, or use **Allow guest controls and queue edits** in the companion. Rooms start locked. When enabled, guests can control playback and add songs. Turning the switch off also discards waiting guest requests. People can keep listening.
-4. Use **Leave** or **End** when finished. A guest leaving keeps the room open for everyone else.
-
-If Music still asks for the old code format or its switch is disabled, it is using an older patch. Until you repatch Music, use the companion's Join field and host switch.
+1. Open **Invite people** in an Android-hosted Jam, or **Listen together** in the updated desktop fork. Share the displayed code (for example, **JMAB-C234**).
+2. Enter it in the official Music **Join with code** dialog, the companion, or the updated desktop app. All use the same Cloudflare room. For an older desktop or the optional 1.4.0 custom Music patch, use the six-character short code (**ABC234** in this example). Jam Layer also shows it in the room status. To join an older desktop host from official Music, prepend **JM** to its six characters. The hyphen is optional.
+3. Android hosts can grant or revoke guest controls from **Allow guest controls and queue edits** in Jam Layer. The optional [1.4.0 Music patch](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.4.0/jam-layer-music-1.4.0.mpp) adds controls inside the Music player for internet guests.
+4. Use **Leave** or **End** when finished. If your Music patch does not show the internet guest controls, manage the session in Jam Layer.
 
 Anyone with the code can join an open room. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
 

@@ -32,8 +32,11 @@ public class MusicRoomCommandsTest {
       assertEquals("Host", hosted.getJSONObject("session").getString("role"));
       JSONObject invite = host.get().dispatch(new JSONObject().put("op", "INVITE"));
       String code = invite.getString("code");
-      assertTrue(code.matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}"));
-      assertEquals(code, YtmRoom.normalizeCode(invite.getString("invite")));
+      // The official Music dialog removes dashes and validates eight characters before IPC.
+      assertTrue(code.replace("-", "").matches("[A-HJ-NP-Z2-9]{8}"));
+      String key = YtmRoom.normalizeCode(invite.getString("invite"));
+      assertEquals(YtmRoom.displayCode(key), code);
+      assertEquals("morphejam://room/" + key, invite.getString("invite"));
       assertFalse(invite.getString("qr").isEmpty());
       JSONObject joined = guest.get().dispatch(new JSONObject().put("op","JOIN").put("invite",code));
       assertTrue(joined.toString(), joined.getBoolean("ok"));

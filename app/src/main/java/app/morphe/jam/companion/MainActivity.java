@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
   private void joinInternet() {
     EditText input = new EditText(this);
     input.setSingleLine();
-    input.setHint("Six-character room code");
+    input.setHint("JMAB-C234 or ABC234");
     AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Join with a room code")
       .setView(input).setNegativeButton("Cancel", (d, w) -> { if (scanning) finish(); })
       .setPositiveButton("Join", null);
@@ -194,7 +194,7 @@ public class MainActivity extends Activity {
       .setOnClickListener(v -> {
         String code = YtmRoom.normalizeCode(input.getText().toString());
         if (code == null) {
-          input.setError("Enter the six-character internet room code.");
+          input.setError(YtmRoom.CODE_HINT);
           return;
         }
         if (startInternet(code)) {

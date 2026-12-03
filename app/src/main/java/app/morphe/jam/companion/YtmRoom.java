@@ -67,6 +67,8 @@ final class YtmRoom extends WebSocketListener {
     return "wss://" + uri.getRawAuthority();
   }
 
+  static final String CODE_HINT = "Enter the six-character code or its eight-character JM form.";
+
   static boolean isVideo(String id) { return VIDEO.matcher(id).matches(); }
 
   static String normalizeCode(String input) {
@@ -79,12 +81,25 @@ final class YtmRoom extends WebSocketListener {
         break;
       }
     }
-    return bareCode(input);
+    String value = compactCode(input);
+    if (value.length() == 8 && value.startsWith("JM")) value = value.substring(2);
+    return validateKey(value);
   }
 
   static String bareCode(String input) {
     if (input == null) return null;
-    String value = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+    return validateKey(compactCode(input));
+  }
+
+  private static String compactCode(String input) {
+    return input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+  }
+
+  static String displayCode(String key) {
+    return "JM" + key.substring(0, 2) + "-" + key.substring(2);
+  }
+
+  private static String validateKey(String value) {
     if (value.length() != 6) return null;
     for (int i = 0; i < 6; i++) if (ALPHABET.indexOf(value.charAt(i)) < 0) return null;
     return value;
@@ -93,7 +108,7 @@ final class YtmRoom extends WebSocketListener {
   synchronized void join(String relay, String invite) {
     code = normalizeCode(invite);
     if (code == null) {
-      finish("Enter a valid six-character internet room code.");
+      finish(CODE_HINT);
       return;
     }
     guest = true;
@@ -249,7 +264,7 @@ final class YtmRoom extends WebSocketListener {
   }
 
   private void show(String info) {
-    String status = "Room " + code + "\n" + info;
+    String status = "Room " + displayCode(code) + "\nShort code: " + code + "\n" + info;
     if (!status.equals(lastStatus)) listener.status(this, status);
     lastStatus = status;
   }

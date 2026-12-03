@@ -53,5 +53,13 @@ public class InternetPlaybackTest {
     assertNull(YtmRoom.normalizeCode("morphejam://room/ABC234/path"));
     assertNull(YtmRoom.normalizeCode("morphejam://ABC234"));
     assertNull(YtmRoom.normalizeCode("000000"));
+    assertEquals("JMAB-C234", YtmRoom.displayCode("ABC234"));
+    for (String invite : new String[]{"jmab-c234", "JMABC234", "morphejam://room/JMAB-C234",
+        "https://grapedjuice.github.io/ytm-rs/jam/?c=JMAB-C234"})
+      assertEquals("ABC234", YtmRoom.normalizeCode(invite));
+    assertEquals("JMAB23", YtmRoom.normalizeCode("JMAB23"));
+    assertEquals("JMAB23", YtmRoom.normalizeCode(YtmRoom.displayCode("JMAB23")));
+    assertNull(YtmRoom.normalizeCode("XXAB-C234"));
+    assertNull(YtmRoom.normalizeCode("JMAB-C23O"));
   }
 }

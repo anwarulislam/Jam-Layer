@@ -369,7 +369,7 @@ public class JamService extends Service {
       synchronized (lifecycle) {
         if (desktopRoom == null && "Idle".equals(role)) {
           String code = join ? YtmRoom.normalizeCode(i.getStringExtra("code")) : null;
-          if (join && code == null) desktopStatus = "Enter a valid six-character room code.";
+          if (join && code == null) desktopStatus = YtmRoom.CODE_HINT;
           else startDesktopRoom(code);
         }
       }
@@ -1133,7 +1133,7 @@ public class JamService extends Service {
       String code = YtmRoom.normalizeCode(value);
       if (code != null) return enterInternet(code);
       if (value.startsWith("morphejam://room/") || !value.startsWith("morphejam://"))
-        return error("Enter the six-character internet room code.");
+        return error(YtmRoom.CODE_HINT);
       join(value, request.optString("transport", "Auto"));
       return view();
     }
@@ -1177,7 +1177,7 @@ public class JamService extends Service {
         try {
           if (internet != null) {
             if (desktopRoom != internet || !code.equals(internet.inviteCode())) return error("Room ended");
-            return reply.put("code", code);
+            return reply.put("code", YtmRoom.displayCode(code));
           }
           // Endpoint hints can refresh while the QR bitmap is being encoded.
           if (

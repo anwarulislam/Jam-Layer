@@ -69,7 +69,7 @@ public class YtmRoomTest {
       host.connect(relay);
       String welcome = hosts.poll(15, TimeUnit.SECONDS);
       assertNotNull(welcome);
-      String code = welcome.substring(5, 11);
+      String code = welcome.split("\\n")[0].substring("Room ".length());
       host.publish(snapshot(VIDEO, 20000, false), 5000);
       guest.join(relay, code);
       String joined = guests.poll(15, TimeUnit.SECONDS);
@@ -124,7 +124,7 @@ public class YtmRoomTest {
               .put("title", "Desktop track").put("artists", new JSONArray()).put("thumbs", new JSONArray())))
           .put("index", 0).put("pos", 32000).put("playing", false).put("by", new JSONObject());
       host.send(state.toString());
-      phone.join(relay, code.toString());
+      phone.join(relay, YtmRoom.displayCode(code.toString()));
       String welcome = notices.poll(20, TimeUnit.SECONDS);
       assertNotNull(welcome);
       assertTrue(welcome, welcome.contains("Connected"));
@@ -169,8 +169,9 @@ public class YtmRoomTest {
       room.connect(relay);
       String status = notices.poll(20, TimeUnit.SECONDS);
       assertNotNull("Host welcome timed out", status);
-      assertTrue("Host did not receive a room", status.matches("(?s)Room [A-Z2-9]{6}\n.*"));
-      String code = status.substring(5, 11);
+      assertTrue("Host did not receive a room", status.matches("(?s)Room JM[A-Z2-9]{2}-[A-Z2-9]{4}\nShort code: [A-Z2-9]{6}\n.*"));
+      String code = room.inviteCode();
+      assertTrue(status.contains(YtmRoom.displayCode(code)));
       room.publish(snapshot(VIDEO, 12500, true), 5000);
       BlockingQueue<JSONObject> frames = new LinkedBlockingQueue<>();
       guest = client.newWebSocket(new Request.Builder().url(YtmRoom.relayBase(relay) +
