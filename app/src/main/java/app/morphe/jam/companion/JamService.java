@@ -319,42 +319,29 @@ public class JamService extends Service {
     return binder;
   }
 
+  private Notification sessionNotification(boolean internet, String membership) {
+    NotificationManager nm = getSystemService(NotificationManager.class);
+    nm.createNotificationChannel(new NotificationChannel("jam", "Jam session", NotificationManager.IMPORTANCE_LOW));
+    String target = internet ? getPackageName() : prefs().getString("package", "app.morphe.jam.probe.music");
+    Intent player = getPackageManager().getLaunchIntentForPackage(target);
+    Notification.Builder notification = new Notification.Builder(this, "jam")
+        .setSmallIcon(R.drawable.ic_jam_notification)
+        .setOnlyAlertOnce(true)
+        .setOngoing(true)
+        .setContentTitle(membership == null ? "Jam Layer" : membership)
+        .setContentText(internet ? "Open Jam Layer to manage this room" : "Manage your Jam in YouTube Music");
+    if (player != null) notification.setContentIntent(PendingIntent.getActivity(this, internet ? 1 : 0,
+        player, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    return notification.build();
+  }
+
   @Override
   public int onStartCommand(Intent i, int flags, int id) {
-    NotificationManager nm = getSystemService(NotificationManager.class);
-    nm.createNotificationChannel(
-      new NotificationChannel(
-        "jam",
-        "Jam session",
-        NotificationManager.IMPORTANCE_LOW
-      )
-    );
-    Intent player = getPackageManager().getLaunchIntentForPackage(
-      getSharedPreferences("pair", 0).getString(
-        "package",
-        "app.morphe.jam.probe.music"
-      )
-    );
-    Notification.Builder notification = new Notification.Builder(this, "jam")
-      .setSmallIcon(R.drawable.ic_jam_notification)
-      .setContentTitle("Jam Layer")
-      .setContentText("Manage your Jam in YouTube Music");
     boolean join = i != null && JOIN_INTERNET.equals(i.getAction());
     boolean internetStart = join || (i != null && HOST_DESKTOP.equals(i.getAction()));
-    boolean desktop = desktopRoom != null || internetStart;
-    if (desktop) {
-      player = getPackageManager().getLaunchIntentForPackage(getPackageName());
-      notification.setContentText("Manage your ytm-rs room in Jam Layer");
-    }
-    if (player != null) notification.setContentIntent(
-      PendingIntent.getActivity(
-        this,
-        0,
-        player,
-        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
-      )
-    );
-    startForeground(41, notification.build());
+    YtmRoom current = desktopRoom;
+    startForeground(41, sessionNotification(current != null || internetStart,
+        current == null ? null : current.membershipLabel()));
     try {
       Trust.capability(
         prefs().getString("cap", null),
@@ -395,9 +382,18 @@ public class JamService extends Service {
   private void startDesktopRoom(String code) {
     desktopStatus = "Connecting to the ytm-rs relay…";
     YtmRoom room = new YtmRoom(new YtmRoom.Listener() {
+      private String lastMembership;
+
       public void status(YtmRoom source, String text) {
         main.post(() -> {
-          if (desktopRoom == source) desktopStatus = text;
+          if (desktopRoom != source) return;
+          desktopStatus = text;
+          String label = source.membershipLabel();
+          if (label == null || label.equals(lastMembership)) return;
+          lastMembership = label;
+          getSystemService(NotificationManager.class).notify(41, sessionNotification(true, label));
+          if (source.isGuest()) android.widget.Toast.makeText(JamService.this, label,
+              android.widget.Toast.LENGTH_LONG).show();
         });
       }
 

@@ -7,10 +7,16 @@ import org.json.JSONObject;
 
 /** Turns the room clock into commands for the paired phone's native Music queue. */
 final class InternetPlayback {
+  boolean sessionPlayback;
   private final GuestPlaybackControls controls = new GuestPlaybackControls();
   private String video, lastAction = "";
   private boolean playing, insertionRequested;
   private long position, sampledAt, lastActionAt;
+  private static final long DRIFT_TOLERANCE_MS = 1500, LARGE_DRIFT_MS = 4000;
+  private static final long DRIFT_SETTLE_MS = 1500, SEEK_COOLDOWN_MS = 6000;
+  private long driftSince, lastSeekAt = -SEEK_COOLDOWN_MS;
+  private int driftDirection;
+  private boolean hostSeek;
   private String message = "Waiting for the host to play a song.";
 
   String message() { return message; }
@@ -22,7 +28,16 @@ final class InternetPlayback {
     long pos = sample.getLong("pos");
     if (pos < 0 || pos > Integer.MAX_VALUE) throw new JSONException("Invalid position");
     boolean moving = sample.getBoolean("playing");
-    if (!id.equals(video) || moving != playing) controls.reset();
+    long sampleAt = now - Math.max(0, serverNow - sample.getLong("ts"));
+    boolean trackChanged = !id.equals(video);
+    if (trackChanged || moving != playing) {
+      controls.hostChanged(trackChanged);
+      driftDirection = 0;
+      lastSeekAt = -SEEK_COOLDOWN_MS;
+      hostSeek = false;
+    } else if (Math.abs(pos - (position + (playing ? Math.max(0, sampleAt - sampledAt) : 0))) > DRIFT_TOLERANCE_MS) {
+      hostSeek = true;
+    }
     if (!id.equals(video)) {
       insertionRequested = false;
       lastAction = "";
@@ -30,7 +45,7 @@ final class InternetPlayback {
     video = id;
     playing = moving;
     position = pos;
-    sampledAt = now - Math.max(0, serverNow - sample.getLong("ts"));
+    sampledAt = sampleAt;
   }
 
   JSONObject next(JSONObject local, long now) throws JSONException {
@@ -44,19 +59,24 @@ final class InternetPlayback {
     if (video == null) return null;
     JSONArray items = local.optJSONArray("items");
     JSONObject clock = local.optJSONObject("clock");
-    if (!local.optBoolean("ok") || clock == null || items == null) {
-      controls.reset();
-      message = "Open Morphe Music and play a song to initialize its player.";
+    JSONObject current = null, match = null;
+    boolean available = local.optBoolean("ok") && items != null && clock != null;
+    if (available) {
+      for (int i = 0; i < items.length(); i++) {
+        JSONObject row = items.getJSONObject(i);
+        if (row.optBoolean("current")) current = row;
+        if (video.equals(row.optString("videoId"))) match = row;
+      }
+    }
+    if (sender != null && controls.handle(video, playing, current, available ? clock : null,
+        queue, canQueue, sessionPlayback, now, sender)) {
+      driftDirection = 0;
+      message = "Waiting for the host to confirm playback…";
       return null;
     }
-    JSONObject current = null, match = null;
-    for (int i = 0; i < items.length(); i++) {
-      JSONObject row = items.getJSONObject(i);
-      if (row.optBoolean("current")) current = row;
-      if (video.equals(row.optString("videoId"))) match = row;
-    }
-    if (sender != null && controls.handle(video, playing, current, clock, queue, canQueue, now, sender)) {
-      message = "Waiting for the host to confirm playback…";
+    if (!available) {
+      driftDirection = 0;
+      message = "Open Morphe Music and play a song to initialize its player.";
       return null;
     }
     if (video.isEmpty()) {
@@ -96,16 +116,33 @@ final class InternetPlayback {
     long actual = clock.getLong("position");
     if (playing) actual += (long)(Math.max(0, now - clock.optLong("sampledAt", now))
         * clock.optDouble("speed", 1));
-    if (Math.abs(actual - target) > 450) {
+    if (needsSeek(target - actual, now)) {
+      controls.sought(now);
       message = "Syncing playback…";
-      if (due("seek", now)) {
-        controls.reset();
-        return command("SEEK", video).put("position", target);
-      }
-      return null;
+      return command("SEEK", video).put("position", target);
     }
     message = "Following the host in Morphe Music.";
     return null;
+  }
+
+  private boolean needsSeek(long offset, long now) {
+    long drift = Math.abs(offset);
+    if (drift <= DRIFT_TOLERANCE_MS) {
+      driftDirection = 0;
+      hostSeek = false;
+      return false;
+    }
+    int direction = Long.signum(offset);
+    if (direction != driftDirection) {
+      driftDirection = direction;
+      driftSince = now;
+    }
+    if (!hostSeek && (now - lastSeekAt < SEEK_COOLDOWN_MS ||
+        (drift < LARGE_DRIFT_MS && now - driftSince < DRIFT_SETTLE_MS))) return false;
+    driftDirection = 0;
+    hostSeek = false;
+    lastSeekAt = now;
+    return true;
   }
 
   private JSONObject playState(JSONObject row, boolean play, long now) throws JSONException {

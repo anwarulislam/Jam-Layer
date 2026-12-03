@@ -215,6 +215,8 @@ public class MainActivity extends Activity {
     address.setText(pair.getString("relay", YtmRoom.DEFAULT_RELAY));
     AlertDialog dialog = new AlertDialog.Builder(this)
       .setTitle("Relay for the next room").setView(address)
+      .setNeutralButton("Original ytm-rs relay", (d, which) -> pair.edit()
+          .putString("relay", "wss://ytm-rs-jam.grapedjuice.workers.dev").apply())
       .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
     dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
       .setOnClickListener(v -> {

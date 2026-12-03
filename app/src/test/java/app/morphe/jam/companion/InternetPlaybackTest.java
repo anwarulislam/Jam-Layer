@@ -103,6 +103,40 @@ public class InternetPlaybackTest {
     assertFalse(p.next(local(B, true, 0, A, B), 3000, queue, false, null).getBoolean("playing"));
   }
 
+  @Test public void searchSelectionSurvivesAReplacingQueueAndWaitsForTheNewSong() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    JSONArray requests = new JSONArray(), queue = new JSONArray().put(new JSONObject().put("id", A));
+    GuestPlaybackControls.Sender send = c -> { requests.put(c); return true; };
+    p.update(sample(A, 1000, true, 0), 0, 0);
+    p.next(local(A, true, 1000, A), 0, queue, true, send);
+    assertNull(p.next(new JSONObject().put("ok", false), 200, queue, true, send));
+    JSONObject selected = local(B, true, 50, B);
+    selected.getJSONArray("items").getJSONObject(0).put("current", false);
+    assertNull(p.next(selected, 1250, queue, true, send));
+    assertNull(p.next(selected, 2300, queue, true, send));
+    assertEquals("next", requests.getJSONObject(0).getString("k"));
+    assertEquals(B, requests.getJSONObject(0).getJSONObject("track").getString("id"));
+    p.update(sample(A, 3500, false, 2500), 2500, 2500);
+    assertNull(p.next(selected, 13200, queue, true, send));
+    queue.put(new JSONObject().put("id", B));
+    assertNull(p.next(selected, 14000, queue, true, send));
+    assertEquals(2, requests.length());
+    assertEquals(1, requests.getJSONObject(1).getInt("index"));
+  }
+
+  @Test public void ignoresSmallOrBriefDriftButFollowsSustainedDriftAndHostScrubs() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    p.update(sample(A, 20000, true, 0), 0, 0);
+    assertNull(p.next(local(A, true, 19100, A), 100, null, false, null));
+    assertNull(p.next(local(A, true, 18300, A), 500, null, false, null));
+    assertNull(p.next(local(A, true, 21000, A), 1000, null, false, null));
+    assertNull(p.next(local(A, true, 19300, A), 1500, null, false, null));
+    assertEquals("SEEK", p.next(local(A, true, 21000, A), 3200).getString("op"));
+    assertNull(p.next(local(A, true, 19000, A), 4000));
+    p.update(sample(A, 61000, true, 4300), 4300, 4300);
+    assertEquals(61000, p.next(local(A, true, 24500, A), 4300).getLong("position"));
+  }
+
   @Test public void unansweredToggleTimesOutAndFollowsTheHostWithoutRetrying() throws Exception {
     InternetPlayback p = new InternetPlayback();
     JSONArray requests = new JSONArray(), queue = new JSONArray();

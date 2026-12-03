@@ -71,10 +71,12 @@ public class YtmRoomTest {
       assertNotNull(welcome);
       String code = welcome.split("\\n")[0].substring("Room ".length());
       host.publish(snapshot(VIDEO, 20000, false), 5000);
+      assertNull(guest.membershipLabel());
       guest.join(relay, code);
       String joined = guests.poll(15, TimeUnit.SECONDS);
       assertNotNull(joined);
-      assertTrue(joined, joined.contains("Connected"));
+      assertTrue(joined, joined.startsWith("Joined Jam " + code));
+      assertEquals("Joined Jam " + code, guest.describe(new JSONObject(), "").getString("membership"));
       JSONObject local = InternetPlaybackTest.local(VIDEO, false, 0, VIDEO);
       JSONObject action = null;
       for (int i = 0; i < 50 && action == null; i++) {
@@ -85,6 +87,7 @@ public class YtmRoomTest {
       assertEquals("SEEK", action.getString("op"));
       assertEquals(20000, action.getLong("position"));
       guest.end();
+      assertNull(guest.membershipLabel());
 
       // A second join succeeds after the first guest leaves. The host still owns the room.
       guests.clear();
@@ -172,6 +175,45 @@ public class YtmRoomTest {
       host.close(1000, null);
       client.dispatcher().executorService().shutdown();
       client.connectionPool().evictAll();
+    }
+  }
+
+  @Test public void sessionSelectionsReachTheHostOnlyWithGuestControl() throws Exception {
+    String relay = System.getenv("YTMRS_SESSION_RELAY");
+    Assume.assumeTrue(relay != null && !relay.isEmpty());
+    BlockingQueue<String> hosts = new LinkedBlockingQueue<>(), guests = new LinkedBlockingQueue<>();
+    YtmRoom host = observed(hosts), guest = observed(guests);
+    JSONObject local = snapshot(VIDEO, 0, true).put("sessionPlayback", true);
+    JSONObject song = new JSONObject().put("op", "PLAY_SONG").put("videoId", VIDEO);
+    JSONObject album = new JSONObject().put("op", "PLAY_COLLECTION").put("playlistId", "PL_shared");
+    try {
+      host.connect(relay);
+      assertNotNull(hosts.poll(20, TimeUnit.SECONDS));
+      host.publish(local, 5000);
+      guest.join(relay, host.inviteCode());
+      assertNotNull(guests.poll(20, TimeUnit.SECONDS));
+      assertNotNull(guest.sendGuestEdit(song));
+      assertTrue(host.setPermissions(true));
+      for (int i = 0; i < 100; i++) {
+        JSONObject state = guest.describe(new JSONObject(), "");
+        if (state.optBoolean("allowGuestEdits") && state.optBoolean("sessionPlayback")) break;
+        Thread.sleep(100);
+      }
+      for (JSONObject edit : new JSONObject[]{song, album}) {
+        assertNull(guest.sendGuestEdit(edit));
+        JSONObject nativeCommand = null;
+        for (int i = 0; i < 100 && nativeCommand == null; i++) {
+          nativeCommand = host.takePlayerCommand(local);
+          if (nativeCommand == null) Thread.sleep(50);
+        }
+        assertNotNull(nativeCommand);
+        String key = edit.has("playlistId") ? "playlistId" : "videoId";
+        assertEquals(edit.getString("op"), nativeCommand.getString("op"));
+        assertEquals(edit.getString(key), nativeCommand.getString(key));
+      }
+    } finally {
+      guest.end();
+      host.end();
     }
   }
 

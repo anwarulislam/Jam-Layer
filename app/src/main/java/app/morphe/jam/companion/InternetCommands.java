@@ -7,6 +7,15 @@ import org.json.JSONObject;
 
 /** Translate between the ytm-rs request vocabulary and Morphe's native player bridge. */
 final class InternetCommands {
+  static boolean sessionPlay(JSONObject cmd) {
+    String kind = cmd.optString("k");
+    return "song".equals(kind) || "collection".equals(kind);
+  }
+
+  private static boolean playlistId(String id) {
+    return id.matches("[A-Za-z0-9_-]{1,128}");
+  }
+
   static boolean queueEdit(JSONObject cmd) {
     return "add".equals(cmd.optString("k")) || "next".equals(cmd.optString("k"));
   }
@@ -27,11 +36,16 @@ final class InternetCommands {
           if (track != null && video.equals(track.optString("id"))) return cmd.put("k", "jump").put("index", i);
         }
         return null;
+      case "PLAY_COLLECTION":
+        String list = edit.optString("playlistId");
+        return playlistId(list) ? cmd.put("k", "collection").put("playlist", list) : null;
+      case "PLAY_SONG":
       case "ADD":
       case "PLAY_NEXT":
         String id = edit.optString("videoId");
         if (!YtmRoom.isVideo(id)) return null;
-        return cmd.put("k", "ADD".equals(edit.getString("op")) ? "add" : "next")
+        String kind = "PLAY_SONG".equals(edit.getString("op")) ? "song" : ("ADD".equals(edit.getString("op")) ? "add" : "next");
+        return cmd.put("k", kind)
             .put("track", new JSONObject().put("id", id).put("title", edit.optString("title", id))
             .put("artists", new JSONArray()).put("thumbs", new JSONArray()));
       default: return null;
@@ -41,11 +55,16 @@ final class InternetCommands {
   static JSONObject forPlayer(JSONObject cmd, JSONObject local) throws JSONException {
     JSONObject result = new JSONObject().put("id", UUID.randomUUID().toString());
     switch (cmd.optString("k")) {
+      case "collection":
+        String list = cmd.optString("playlist");
+        return playlistId(list) ? result.put("op", "PLAY_COLLECTION").put("playlistId", list) : null;
+      case "song":
       case "add":
       case "next":
         JSONObject track = cmd.optJSONObject("track");
         if (track == null || !YtmRoom.isVideo(track.optString("id"))) return null;
-        return result.put("op", "add".equals(cmd.getString("k")) ? "ADD" : "PLAY_NEXT")
+        String op = "song".equals(cmd.getString("k")) ? "PLAY_SONG" : ("add".equals(cmd.getString("k")) ? "ADD" : "PLAY_NEXT");
+        return result.put("op", op)
             .put("videoId", track.getString("id"));
       case "skip": return result.put("op", "SKIP_NEXT");
       case "prev": return result.put("op", "SKIP_PREVIOUS");
