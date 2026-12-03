@@ -5,8 +5,8 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 ## Install and pair
 
 1. Install or update [the Jam Layer APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). Its Android package is `app.morphe.jam.companion`. Updates from this fork's default-package build use the same signing key. Android requires uninstalling a differently signed upstream companion before switching to this fork.
-2. For session-wide song and album selection, patch YouTube Music 9.15.51 with the [Morphe 2.4.0-based preview](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.5.2/jam-session-music-1.5.2.mpp) and enable **Jam queue sharing**. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player. The [upstream contribution](https://github.com/MorpheApp/morphe-patches/pull/5791) is under review.
-3. For desktop, install the [session-capable Apple silicon build](https://github.com/anwarulislam/ytm-rs/releases/tag/jam-macos-3).
+2. For session-wide song and album selection, patch YouTube Music 9.15.51 with the [Morphe 2.4.0-based preview](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.5.3/jam-session-music-1.5.3.mpp) and enable **Jam queue sharing**. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player. The [upstream contribution](https://github.com/MorpheApp/morphe-patches/pull/5791) is under review.
+3. For desktop, install the [session-capable Apple silicon build](https://github.com/anwarulislam/ytm-rs/releases/tag/jam-macos-4).
 
 ## Listen over the internet
 
@@ -15,7 +15,7 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 3. Enable **Allow guest controls and queue edits** on the host. Picking one song plays it immediately and keeps the room’s Up next. Pressing Play on an album or playlist switches the room to that collection. Android guests using the stock Music patch can still follow the room and use basic controls. Distinguishing a song tap from a collection requires the new Music patch.
 4. After admission, Jam Layer shows **Joined Jam** and the room code. With the preview Music patch, open **Details** in Music to see or leave the session.
 
-Jam Layer 1.5.2 and the session-capable desktop fork default to `wss://ytm-rs-session-playback.anwaarulislaam.workers.dev`. Everyone in a room must use the same relay. For a room on the stock relay, choose **Relay address → Original ytm-rs relay** on Android or set `YTM_JAM_SERVER=wss://ytm-rs-jam.grapedjuice.workers.dev` on desktop. Use the session relay for shared album and playlist playback.
+Jam Layer 1.5.3 and the session-capable desktop fork default to `wss://ytm-rs-session-playback.anwaarulislaam.workers.dev`. Everyone in a room must use the same relay. For a room on the stock relay, choose **Relay address → Original ytm-rs relay** on Android or set `YTM_JAM_SERVER=wss://ytm-rs-jam.grapedjuice.workers.dev` on desktop. Use the session relay for shared album and playlist playback.
 
 ## Upstream nearby Jam Layer
 

@@ -2,7 +2,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "app.morphe.jam.companion"
     compileSdk = 36
-    defaultConfig { applicationId = "app.morphe.jam.companion"; minSdk = 26; targetSdk = 37; versionCode = 16; versionName = "1.5.2-internet"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
+    defaultConfig { applicationId = "app.morphe.jam.companion"; minSdk = 26; targetSdk = 37; versionCode = 17; versionName = "1.5.3-internet"; testInstrumentationRunner = "app.morphe.jam.companion.DeviceScenario" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
     signingConfigs {
         create("release") {

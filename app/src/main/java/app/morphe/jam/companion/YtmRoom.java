@@ -138,7 +138,9 @@ final class YtmRoom extends WebSocketListener {
 
   synchronized JSONObject describe(JSONObject session, String status) throws JSONException {
     return session.put("role", guest ? "Internet listener" : "Host")
-        .put("transport", "Internet").put("membership", membershipLabel()).put("sessionPlayback", guest && sessionPlayback).put("message", status)
+        .put("transport", "Internet").put("membership", membershipLabel())
+        .put("sessionHostPlayback", ready && !closed && !guest && lastVideo != null)
+        .put("sessionPlayback", guest && sessionPlayback).put("message", status)
         .put("peers", peers).put("allowGuestEdits", control).put("allowQueueEdits", queueEdits);
   }
 

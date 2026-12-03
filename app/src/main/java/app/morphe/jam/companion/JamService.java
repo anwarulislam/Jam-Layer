@@ -1218,6 +1218,9 @@ public class JamService extends Service {
       return view();
     }
     YtmRoom internet = desktopRoom;
+    if (internet != null && internet.inviteCode() != null && "PLAY_SONG".equals(request.optString("op"))) {
+      return music(request);
+    }
     if (internet != null && internet.isGuest()) {
       String failure = internet.sendGuestEdit(request);
       return failure == null ? view() : error(failure);
