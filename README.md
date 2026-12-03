@@ -5,16 +5,17 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 ## Install and pair
 
 1. Install or update [the Jam Layer APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). Its Android package is `app.morphe.jam.companion`. Updates from this fork's default-package build use the same signing key. Android requires uninstalling a differently signed upstream companion before switching to this fork.
-2. Use the official Morphe Music patches with **Jam queue sharing** enabled. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player.
+2. For session-wide song and album selection, patch YouTube Music 9.15.51 with the [Morphe 2.4.0-based preview](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.5.2/jam-session-music-1.5.2.mpp) and enable **Jam queue sharing**. Pair Jam Layer if prompted. Start a song locally on each phone to initialize its player. The [upstream contribution](https://github.com/MorpheApp/morphe-patches/pull/5791) is under review.
+3. For desktop, install the [session-capable Apple silicon build](https://github.com/anwarulislam/ytm-rs/releases/tag/jam-macos-3).
 
 ## Listen over the internet
 
 1. Open **Invite people** in an Android-hosted Jam, or **Listen together** in the updated desktop fork. Share the displayed code (for example, **JMAB-C234**).
 2. Enter it in the official Music **Join with code** dialog, the companion, or the updated desktop app. All use the same Cloudflare room. For an older desktop or the optional 1.4.0 custom Music patch, use the six-character short code (**ABC234** in this example). Jam Layer also shows it in the room status. To join an older desktop host from official Music, prepend **JM** to its six characters. The hyphen is optional.
-3. Android hosts can grant or revoke guest controls from **Allow guest controls and queue edits** in Jam Layer. With controls enabled, guests using official Morphe Music can pause, resume, or switch songs in the player after playback has synced. Selecting a song outside the shared queue also requires permission to add songs. The optional [1.4.0 Music patch](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.4.0/jam-layer-music-1.4.0.mpp) adds controls inside the Music player for internet guests.
-4. Use **Leave** or **End** when finished. If your Music patch does not show the internet guest controls, manage the session in Jam Layer.
+3. Enable **Allow guest controls and queue edits** on the host. Picking one song plays it immediately and keeps the room’s Up next. Pressing Play on an album or playlist switches the room to that collection. Android guests using the stock Music patch can still follow the room and use basic controls. Distinguishing a song tap from a collection requires the new Music patch.
+4. After admission, Jam Layer shows **Joined Jam** and the room code. With the preview Music patch, open **Details** in Music to see or leave the session.
 
-Anyone with the code can join an open room. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
+Jam Layer 1.5.2 and the session-capable desktop fork default to `wss://ytm-rs-session-playback.anwaarulislaam.workers.dev`. Everyone in a room must use the same relay. For a room on the stock relay, choose **Relay address → Original ytm-rs relay** on Android or set `YTM_JAM_SERVER=wss://ytm-rs-jam.grapedjuice.workers.dev` on desktop. Use the session relay for shared album and playlist playback.
 
 ## Upstream nearby Jam Layer
 
