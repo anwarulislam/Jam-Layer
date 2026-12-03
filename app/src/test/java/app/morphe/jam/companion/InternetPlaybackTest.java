@@ -45,6 +45,78 @@ public class InternetPlaybackTest {
     assertNull(p.next(local(A, false, 15000, A), 500));
   }
 
+  @Test public void officialPlayerPauseWaitsForTheHostAndIsSentOnlyOnce() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    JSONArray requests = new JSONArray(), queue = new JSONArray();
+    GuestPlaybackControls.Sender send = c -> { requests.put(c); return true; };
+    p.update(sample(A, 1000, true, 0), 0, 0);
+    assertNull(p.next(local(A, true, 1100, A), 100, queue, true, send));
+    JSONObject paused = local(A, false, 1200, A);
+    assertNull(p.next(paused, 200, queue, true, send));
+    assertNull(p.next(paused, 1200, queue, true, send));
+    p.update(sample(A, 2300, true, 1300), 1300, 1300);
+    assertNull(p.next(paused, 1400, queue, true, send));
+    assertEquals(1, requests.length());
+    assertEquals("toggle", requests.getJSONObject(0).getString("k"));
+    p.update(sample(A, 1200, false, 1500), 1500, 1500);
+    assertNull(p.next(paused, 1550, queue, true, send));
+
+    // An enabled guest can resume after the first request is confirmed.
+    assertNull(p.next(local(A, true, 1200, A), 1600, queue, true, send));
+    assertNull(p.next(local(A, true, 2000, A), 2450, queue, true, send));
+    assertEquals(2, requests.length());
+  }
+
+  @Test public void queuesAnOutsideSelectionAndJumpsOnlyAfterHostPublishesItsIndex() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    JSONArray requests = new JSONArray(), queue = new JSONArray().put(new JSONObject().put("id", A));
+    GuestPlaybackControls.Sender send = c -> { requests.put(c); return true; };
+    p.update(sample(A, 100, false, 0), 0, 0);
+    p.next(local(A, false, 100, A), 0, queue, true, send);
+    JSONObject selected = local(B, true, 0, A, B);
+    assertNull(p.next(selected, 400, queue, true, send));
+    assertNull(p.next(selected, 1300, queue, true, send));
+    assertEquals("next", requests.getJSONObject(0).getString("k"));
+    assertEquals(B, requests.getJSONObject(0).getJSONObject("track").getString("id"));
+    assertNull(p.next(selected, 1500, queue, true, send));
+    queue.put(new JSONObject().put("id", B));
+    assertNull(p.next(selected, 1900, queue, true, send));
+    assertEquals(1, requests.getJSONObject(1).getInt("index"));
+    assertNull(p.next(selected, 2300, queue, true, send));
+    assertEquals(2, requests.length());
+  }
+
+  @Test public void hostChangesLockAndTransientStallsNeverEchoAsRequests() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    JSONArray queue = new JSONArray();
+    GuestPlaybackControls.Sender unexpected = c -> { throw new AssertionError(c); };
+    p.update(sample(A, 0, true, 0), 0, 0);
+    p.next(local(A, true, 0, A), 0, queue, true, unexpected);
+    p.next(local(A, false, 100, A), 100, queue, true, unexpected);
+    p.next(local(A, true, 500, A), 500, queue, true, unexpected);
+    p.update(sample(B, 0, false, 600), 600, 600);
+    assertEquals("PLAY", p.next(local(A, true, 700, A, B), 700, queue, true, unexpected).getString("op"));
+    p.next(local(B, false, 0, A, B), 1500, queue, true, unexpected);
+    p.next(local(A, true, 0, A, B), 1600, queue, false, unexpected);
+    assertEquals("PLAY", p.next(local(A, true, 0, A, B), 2900, queue, false, unexpected).getString("op"));
+    p.resetControls();
+    assertFalse(p.next(local(B, true, 0, A, B), 3000, queue, false, null).getBoolean("playing"));
+  }
+
+  @Test public void unansweredToggleTimesOutAndFollowsTheHostWithoutRetrying() throws Exception {
+    InternetPlayback p = new InternetPlayback();
+    JSONArray requests = new JSONArray(), queue = new JSONArray();
+    GuestPlaybackControls.Sender send = c -> { requests.put(c); return true; };
+    p.update(sample(A, 0, true, 0), 0, 0);
+    p.next(local(A, true, 0, A), 0, queue, true, send);
+    JSONObject paused = local(A, false, 100, A);
+    p.next(paused, 100, queue, true, send);
+    p.next(paused, 1000, queue, true, send);
+    assertTrue(p.next(paused, 9100, queue, true, send).getBoolean("playing"));
+    p.next(paused, 10000, queue, true, send);
+    assertEquals(1, requests.length());
+  }
+
   @Test public void normalizesDesktopCodesAndRejectsNearbyInvitations() {
     assertEquals("ABC234", YtmRoom.normalizeCode(" abc-234 "));
     assertEquals("ABC234", YtmRoom.normalizeCode("morphejam://room/abc234"));

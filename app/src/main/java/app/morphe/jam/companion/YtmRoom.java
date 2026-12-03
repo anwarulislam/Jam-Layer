@@ -270,6 +270,7 @@ final class YtmRoom extends WebSocketListener {
   }
 
   private void readPermissions(JSONObject frame) {
+    playback.resetControls();
     control = frame.optBoolean("on", frame.optBoolean("control"));
     queueEdits = frame.optBoolean("queue", true);
   }
@@ -297,8 +298,11 @@ final class YtmRoom extends WebSocketListener {
     JSONObject cmd = InternetCommands.request(edit, sharedQueue);
     if (cmd == null) return "This action is unavailable for the shared queue.";
     if (!permits(cmd)) return "The host has locked this control.";
-    return socket.send(new JSONObject().put("t", "req").put("cmd", cmd).toString())
-        ? null : "The relay connection closed.";
+    return sendRequest(cmd) ? null : "The relay connection closed.";
+  }
+
+  private boolean sendRequest(JSONObject cmd) throws JSONException {
+    return permits(cmd) && socket.send(new JSONObject().put("t", "req").put("cmd", cmd).toString());
   }
 
   private void receiveClock(JSONObject sample) throws JSONException {
@@ -309,7 +313,7 @@ final class YtmRoom extends WebSocketListener {
 
   synchronized JSONObject follow(JSONObject local, long now) throws JSONException {
     if (!ready || closed || !guest) return null;
-    JSONObject action = playback.next(local, now);
+    JSONObject action = playback.next(local, now, sharedQueue, queueEdits, control ? this::sendRequest : null);
     show(playback.message());
     return action;
   }
@@ -321,6 +325,7 @@ final class YtmRoom extends WebSocketListener {
   synchronized void unavailable() {
     if (!ready || closed) return;
     if (guest) {
+      playback.resetControls();
       show("Open the paired Morphe Music player to listen.");
       return;
     }

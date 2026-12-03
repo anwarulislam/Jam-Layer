@@ -7,6 +7,7 @@ import org.json.JSONObject;
 
 /** Turns the room clock into commands for the paired phone's native Music queue. */
 final class InternetPlayback {
+  private final GuestPlaybackControls controls = new GuestPlaybackControls();
   private String video, lastAction = "";
   private boolean playing, insertionRequested;
   private long position, sampledAt, lastActionAt;
@@ -21,6 +22,7 @@ final class InternetPlayback {
     long pos = sample.getLong("pos");
     if (pos < 0 || pos > Integer.MAX_VALUE) throw new JSONException("Invalid position");
     boolean moving = sample.getBoolean("playing");
+    if (!id.equals(video) || moving != playing) controls.reset();
     if (!id.equals(video)) {
       insertionRequested = false;
       lastAction = "";
@@ -32,10 +34,18 @@ final class InternetPlayback {
   }
 
   JSONObject next(JSONObject local, long now) throws JSONException {
+    return next(local, now, null, false, null);
+  }
+
+  void resetControls() { controls.reset(); }
+
+  JSONObject next(JSONObject local, long now, JSONArray queue, boolean canQueue,
+      GuestPlaybackControls.Sender sender) throws JSONException {
     if (video == null) return null;
     JSONArray items = local.optJSONArray("items");
     JSONObject clock = local.optJSONObject("clock");
     if (!local.optBoolean("ok") || clock == null || items == null) {
+      controls.reset();
       message = "Open Morphe Music and play a song to initialize its player.";
       return null;
     }
@@ -44,6 +54,10 @@ final class InternetPlayback {
       JSONObject row = items.getJSONObject(i);
       if (row.optBoolean("current")) current = row;
       if (video.equals(row.optString("videoId"))) match = row;
+    }
+    if (sender != null && controls.handle(video, playing, current, clock, queue, canQueue, now, sender)) {
+      message = "Waiting for the host to confirm playback…";
+      return null;
     }
     if (video.isEmpty()) {
       message = "Waiting for the host to play a song.";
@@ -84,7 +98,10 @@ final class InternetPlayback {
         * clock.optDouble("speed", 1));
     if (Math.abs(actual - target) > 450) {
       message = "Syncing playback…";
-      if (due("seek", now)) return command("SEEK", video).put("position", target);
+      if (due("seek", now)) {
+        controls.reset();
+        return command("SEEK", video).put("position", target);
+      }
       return null;
     }
     message = "Following the host in Morphe Music.";

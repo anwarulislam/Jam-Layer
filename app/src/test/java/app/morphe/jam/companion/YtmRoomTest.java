@@ -131,7 +131,37 @@ public class YtmRoomTest {
       JSONObject local = InternetPlaybackTest.local(VIDEO, false, 0, VIDEO);
       JSONObject seek = awaitAction(phone, local, "SEEK");
       assertEquals(32000, seek.getLong("position"));
+      // Drive the same SNAPSHOT/follow path as an official Morphe guest with no custom patch.
+      host.send("{\"t\":\"control\",\"on\":true,\"queue\":true}");
       String next = InternetPlaybackTest.B;
+      state.getJSONArray("queue").put(new JSONObject().put("id", next)
+          .put("title", "Next").put("artists", new JSONArray()).put("thumbs", new JSONArray()));
+      host.send(state.put("playing", true).toString());
+      long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+      while (!phone.describe(new JSONObject(), "").optBoolean("allowGuestEdits") && System.nanoTime() < until)
+        Thread.sleep(50);
+      awaitAction(phone, local, "PLAY");
+      long now = TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+      phone.follow(InternetPlaybackTest.local(VIDEO, true, 32000, VIDEO, next), now);
+      JSONObject paused = InternetPlaybackTest.local(VIDEO, false, 32020, VIDEO, next);
+      assertNull(phone.follow(paused, now + 20));
+      assertNull(phone.follow(paused, now + 1020));
+      assertEquals("toggle", nextRequest(frames).getString("k"));
+      host.send(state.put("playing", false).toString());
+      // A subsequent frame on the same socket confirms the guest received the host pause.
+      host.send("{\"t\":\"control\",\"on\":true,\"queue\":false}");
+      until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+      while (phone.describe(new JSONObject(), "").optBoolean("allowQueueEdits") && System.nanoTime() < until)
+        Thread.sleep(50);
+      assertFalse(phone.describe(new JSONObject(), "").optBoolean("allowQueueEdits"));
+      phone.follow(paused, now + 1100);
+      JSONObject selected = InternetPlaybackTest.local(next, true, 0, VIDEO, next);
+      phone.follow(selected, now + 1200);
+      phone.follow(selected, now + 2200);
+      JSONObject jump = nextRequest(frames);
+      assertEquals("jump", jump.getString("k"));
+      assertEquals(1, jump.getInt("index"));
+
       state.getJSONArray("queue").getJSONObject(0).put("id", next);
       host.send(state.put("vid", next).put("playing", true).put("pos", 2000).toString());
       JSONObject load = awaitAction(phone, local, "PLAY_NEXT");
@@ -143,6 +173,17 @@ public class YtmRoomTest {
       client.dispatcher().executorService().shutdown();
       client.connectionPool().evictAll();
     }
+  }
+
+  private static JSONObject nextRequest(BlockingQueue<String> frames) throws Exception {
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < until) {
+      String frame = frames.poll(250, TimeUnit.MILLISECONDS);
+      if (frame == null) continue;
+      JSONObject message = new JSONObject(frame);
+      if ("req".equals(message.optString("t"))) return message.getJSONObject("cmd");
+    }
+    throw new AssertionError("Host did not receive a guest request");
   }
 
   private static JSONObject awaitAction(YtmRoom phone, JSONObject local, String expected) throws Exception {
