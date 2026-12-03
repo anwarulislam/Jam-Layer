@@ -15,8 +15,8 @@ public class CodeExchangeTest {
     @Test public void wrongCodeCannotDecryptInvitation()throws Exception{
         Invitation invite=new Invitation();ExecutorService worker=Executors.newSingleThreadExecutor();
         try(ServerSocket server=new ServerSocket(0)){
-            Future<Boolean> host=worker.submit(()->{try(Socket socket=server.accept()){try{CodeExchange.give(socket,invite,"ABCDEFGH");return false;}catch(Exception expected){return true;}}});
-            try(Socket socket=new Socket("127.0.0.1",server.getLocalPort())){try{CodeExchange.take(socket,invite.jamId,"ABCDEFGJ");fail("Wrong code accepted");}catch(Exception expected){}}
+            Future<Boolean> host=worker.submit(()->{try(Socket socket=server.accept()){try{CodeExchange.give(socket,invite,"ABCDEF");return false;}catch(Exception expected){return true;}}});
+            try(Socket socket=new Socket("127.0.0.1",server.getLocalPort())){try{CodeExchange.take(socket,invite.jamId,"ABCDEJ");fail("Wrong code accepted");}catch(Exception expected){}}
             assertTrue(host.get(10,TimeUnit.SECONDS));
         }finally{worker.shutdownNow();invite.destroy();}
     }
@@ -40,8 +40,8 @@ public class CodeExchangeTest {
         }finally{worker.shutdownNow();invite.destroy();}
     }
     @Test public void codeAlphabetAndFormatting(){
-        for(int i=0;i<100;i++)assertEquals(8,CodeExchange.normalize(CodeExchange.generate()).length());
-        assertEquals("ABCDEFGH",CodeExchange.normalize("abcd-efgh"));
-        for(String bad:new String[]{"123456","ABCDEFGI","ABCDEFG0","ABCDEFGHABCDEFGH"})try{CodeExchange.normalize(bad);fail("Invalid code accepted");}catch(IllegalArgumentException expected){}
+        for(int i=0;i<100;i++)assertEquals(6,CodeExchange.normalize(CodeExchange.generate()).length());
+        assertEquals("ABCDEF",CodeExchange.normalize("abc-def"));
+        for(String bad:new String[]{"123456","ABCDEI","ABCDE0","ABCDEFGH"})try{CodeExchange.normalize(bad);fail("Invalid code accepted");}catch(IllegalArgumentException expected){}
     }
 }

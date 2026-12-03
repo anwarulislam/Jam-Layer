@@ -13,12 +13,20 @@ public class MainActivity extends Activity {
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private TextView status, roomStatus;
+  private Switch guestControls;
   private boolean scanning;
   private boolean scanStarted;
   private String pendingInvite;
   private boolean finishAfterPermissions;
   private final Runnable refresh = new Runnable() {
     public void run() {
+      if (guestControls != null) {
+        JamService service = JamService.active;
+        org.json.JSONObject room = service == null ? new org.json.JSONObject() : service.state();
+        boolean host = "Host".equals(room.optString("role")) && "Internet".equals(room.optString("transport"));
+        guestControls.setVisibility(host ? android.view.View.VISIBLE : android.view.View.GONE);
+        guestControls.setChecked(host && room.optBoolean("allowGuestEdits"));
+      }
       if (roomStatus != null) roomStatus.setText(JamService.desktopStatus);
       if (status != null) {
         JamService s = JamService.active;
@@ -106,6 +114,21 @@ public class MainActivity extends Activity {
     roomStatus.setTextSize(20);
     roomStatus.setTextIsSelectable(true);
     body.addView(roomStatus);
+    guestControls = new Switch(this);
+    guestControls.setText("Allow guest controls and queue edits");
+    guestControls.setVisibility(android.view.View.GONE);
+    guestControls.setOnClickListener(v -> {
+      JamService service = JamService.active;
+      if (service == null) return;
+      try {
+        org.json.JSONObject result = service.dispatch(new org.json.JSONObject()
+            .put("op", "GUEST_EDITS").put("allow", guestControls.isChecked()));
+        if (!result.optBoolean("ok")) Toast.makeText(this, result.optString("error"), Toast.LENGTH_SHORT).show();
+      } catch (Exception unavailable) {
+        Toast.makeText(this, "Room unavailable.", Toast.LENGTH_SHORT).show();
+      }
+    });
+    body.addView(guestControls);
     button(body, "Host internet room", () -> startInternet(null));
     button(body, "Join internet room", this::joinInternet);
     button(body, "Leave or end internet room", () -> {

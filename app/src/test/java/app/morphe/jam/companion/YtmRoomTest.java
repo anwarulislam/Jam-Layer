@@ -204,6 +204,27 @@ public class YtmRoomTest {
       assertNotNull(changed);
       assertEquals("state", changed.getString("t"));
       assertEquals("0123456789a", changed.getString("vid"));
+      assertTrue(room.setPermissions(true));
+      JSONObject permission = frames.poll(10, TimeUnit.SECONDS);
+      assertNotNull(permission);
+      assertTrue(permission.getBoolean("on"));
+      assertTrue(permission.getBoolean("queue"));
+      guest.send("{\"t\":\"req\",\"cmd\":{\"k\":\"prev\"}}");
+      JSONObject action = null;
+      for (int i = 0; i < 100 && action == null; i++) {
+        action = room.takePlayerCommand(snapshot(VIDEO, 0, false));
+        if (action == null) Thread.sleep(50);
+      }
+      assertNotNull(action);
+      assertEquals("SKIP_PREVIOUS", action.getString("op"));
+      assertTrue(room.setPermissions(false));
+      permission = frames.poll(10, TimeUnit.SECONDS);
+      assertNotNull(permission);
+      assertFalse(permission.getBoolean("on"));
+      guest.send("{\"t\":\"req\",\"cmd\":{\"k\":\"skip\"}}");
+      JSONObject denied = frames.poll(10, TimeUnit.SECONDS);
+      assertNotNull(denied);
+      assertEquals("denied", denied.getString("code"));
       room.end();
       JSONObject ended = frames.poll(10, TimeUnit.SECONDS);
       assertNotNull(ended);

@@ -10,9 +10,12 @@ import java.util.*;
 
 /** Short-code authentication uses BC J-PAKE, never a low-entropy PSK handshake. */
 public final class CodeExchange {
-    private static final String ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    public static String generate(){byte[] random=SecureChannel.random(8);StringBuilder s=new StringBuilder();for(byte value:random)s.append(ALPHABET.charAt((value&255)%32));return s.toString();}
-    public static String normalize(String code){String value=code==null?"":code.replace("-","").replace(" ","").toUpperCase(Locale.ROOT);if(!value.matches("[A-HJ-NP-Z2-9]{8}"))throw new IllegalArgumentException("Enter the eight-character Jam code");return value;}
+    public static String generate() { return YtmRoom.newCode(); }
+    public static String normalize(String code) {
+        String value = YtmRoom.bareCode(code);
+        if (value == null) throw new IllegalArgumentException("Enter the six-character Jam code");
+        return value;
+    }
     private static JSONObject read(DataInputStream in)throws Exception{int n=in.readInt();if(n<2||n>16384)throw new IOException("Invalid pairing frame");byte[] data=new byte[n];in.readFully(data);return new JSONObject(new String(data,StandardCharsets.UTF_8));}
     private static void send(DataOutputStream out,JSONObject object)throws Exception{byte[] data=object.toString().getBytes(StandardCharsets.UTF_8);if(data.length>16384)throw new IOException("Pairing frame too large");out.writeInt(data.length);out.write(data);out.flush();}
     private static JSONObject read(ChannelTransport in)throws Exception{return new JSONObject(new String(in.read(16384),StandardCharsets.UTF_8));}

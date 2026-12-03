@@ -165,7 +165,14 @@ public class JamService extends Service {
                 if (!result.optBoolean("ok")) room.playerError(result.optString("error"));
               }
             } else {
-              room.publish(local, now);
+              JSONObject action = room.takePlayerCommand(local);
+              if (action != null && desktopRoom == room) {
+                JSONObject result = music(action);
+                if (!result.optBoolean("ok")) room.playerError(result.optString("error"));
+                if (result.has("items") && result.has("clock")) local = result;
+                else local = music(new JSONObject().put("op", "SNAPSHOT"));
+              }
+              room.publish(local, SystemClock.elapsedRealtime());
             }
           } catch (Exception e) {
             room.unavailable();
@@ -1119,18 +1126,14 @@ public class JamService extends Service {
       host(request.optString("transport", "Auto"));
       return view();
     }
+    if ("JOIN_NEARBY".equals(request.optString("op")))
+      return joinCode(request.getString("invite"), request.optString("transport", "Auto"));
     if ("JOIN".equals(request.optString("op"))) {
       String value = request.getString("invite").trim();
       String code = YtmRoom.normalizeCode(value);
       if (code != null) return enterInternet(code);
-      if (value.startsWith("morphejam://room/") || value.startsWith("ytm-rs://"))
+      if (value.startsWith("morphejam://room/") || !value.startsWith("morphejam://"))
         return error("Enter the six-character internet room code.");
-      if (!value.startsWith("morphejam://") && !value.replaceAll("[\\s-]", "").matches("(?i)[A-HJ-NP-Z2-9]{8}"))
-        return error("Enter the six-character internet room code.");
-      if (!value.startsWith("morphejam://")) return joinCode(
-        value,
-        request.optString("transport", "Auto")
-      );
       join(value, request.optString("transport", "Auto"));
       return view();
     }
@@ -1203,7 +1206,11 @@ public class JamService extends Service {
       return view();
     }
     if ("GUEST_EDITS".equals(request.optString("op"))) {
-      if (desktopRoom != null) return error("The host controls playback in internet rooms.");
+      YtmRoom room = desktopRoom;
+      if (room != null) {
+        if (!room.setPermissions(request.getBoolean("allow"))) return error("Only the connected host can change permissions.");
+        return view();
+      }
       if (!"Host".equals(role)) return error(
         "Only the host can change permissions"
       );
@@ -1213,6 +1220,11 @@ public class JamService extends Service {
     if ("END".equals(request.optString("op"))) {
       end();
       return view();
+    }
+    YtmRoom internet = desktopRoom;
+    if (internet != null && internet.isGuest()) {
+      String failure = internet.sendGuestEdit(request);
+      return failure == null ? view() : error(failure);
     }
     Invitation current = invitation;
     if (current == null || !current.valid()) return error(

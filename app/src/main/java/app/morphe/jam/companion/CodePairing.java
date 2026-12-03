@@ -234,7 +234,7 @@ public final class CodePairing implements AutoCloseable {
   }
 
   public String display() {
-    return code.substring(0, 4) + "-" + code.substring(4);
+    return code;
   }
 
   public long expires() {

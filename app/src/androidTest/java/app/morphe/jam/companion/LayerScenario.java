@@ -204,7 +204,7 @@ final class LayerScenario {
           joinInvite = onlyV6.uri();
         }
         JSONObject joined = service.dispatch(
-          command("JOIN")
+          command(joinInvite.startsWith("morphejam://") ? "JOIN" : "JOIN_NEARBY")
             .put("invite", joinInvite)
             .put("transport", mode)
         );
@@ -409,7 +409,7 @@ final class LayerScenario {
         context.startForegroundService(JamService.startIntent(context));
         Future<JSONObject> joining = tasks.submit(() ->
           service.dispatch(
-            command("JOIN").put("invite", "ABCDEFGH").put("transport", "LAN")
+            command("JOIN_NEARBY").put("invite", "ABCDEF").put("transport", "LAN")
           )
         );
         await(

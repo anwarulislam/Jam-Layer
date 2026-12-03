@@ -3,6 +3,7 @@ package app.morphe.jam.companion;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.ArrayDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.LongSupplier;
@@ -33,7 +34,9 @@ final class YtmRoom extends WebSocketListener {
   private final Listener listener;
   private final LongSupplier monotonic;
   private final InternetPlayback playback = new InternetPlayback();
-  private boolean guest;
+  private boolean guest, control, queueEdits;
+  private JSONArray sharedQueue = new JSONArray(), nativeItems = new JSONArray();
+  private final ArrayDeque<JSONObject> requests = new ArrayDeque<>();
   private String member;
   private int peers;
   private final CountDownLatch handshake = new CountDownLatch(1);
@@ -76,6 +79,11 @@ final class YtmRoom extends WebSocketListener {
         break;
       }
     }
+    return bareCode(input);
+  }
+
+  static String bareCode(String input) {
+    if (input == null) return null;
     String value = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     if (value.length() != 6) return null;
     for (int i = 0; i < 6; i++) if (ALPHABET.indexOf(value.charAt(i)) < 0) return null;
@@ -110,7 +118,7 @@ final class YtmRoom extends WebSocketListener {
   synchronized JSONObject describe(JSONObject session, String status) throws JSONException {
     return session.put("role", guest ? "Internet listener" : "Host")
         .put("transport", "Internet").put("message", status)
-        .put("peers", peers).put("allowGuestEdits", false);
+        .put("peers", peers).put("allowGuestEdits", control).put("allowQueueEdits", queueEdits);
   }
 
   private void countMembers(JSONObject frame) {
@@ -120,10 +128,14 @@ final class YtmRoom extends WebSocketListener {
 
   synchronized boolean isGuest() { return guest && !closed; }
 
-  synchronized void connect(String relay) {
+  static String newCode() {
     StringBuilder value = new StringBuilder(6);
     for (int i = 0; i < 6; i++) value.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
-    code = value.toString();
+    return value.toString();
+  }
+
+  synchronized void connect(String relay) {
+    code = newCode();
     open(relay);
   }
 
@@ -149,6 +161,7 @@ final class YtmRoom extends WebSocketListener {
               finish("This room no longer has a host.");
               return;
             }
+            readPermissions(msg);
             serverOffset = msg.getLong("now") - monotonic.getAsLong();
             receiveClock(msg.optJSONObject("state"));
             receiveClock(msg.optJSONObject("tick"));
@@ -161,7 +174,7 @@ final class YtmRoom extends WebSocketListener {
             finish("The relay did not grant hosting. Start another room.");
             return;
           }
-          ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
+          setPermissions(false);
           ready = true;
           handshake.countDown();
           show("Play a song in Morphe Music.");
@@ -174,18 +187,37 @@ final class YtmRoom extends WebSocketListener {
           countMembers(msg);
           if (guest && ready && member.equals(msg.getString("host"))) {
             guest = false;
-            ws.send("{\"t\":\"control\",\"on\":false,\"queue\":false}");
+            setPermissions(false);
             show("The previous host left. This phone now hosts the room.");
           }
           break;
+        case "control":
+          if (guest) readPermissions(msg);
+          break;
+        case "req":
+          JSONObject cmd = msg.optJSONObject("cmd");
+          if (cmd != null && ready && !guest && permits(cmd) && requests.size() < 32) {
+            if ("jump".equals(cmd.optString("k"))) {
+              JSONObject row = nativeItems.optJSONObject(cmd.optInt("index", -1));
+              if (row == null) break;
+              cmd.put("nativeItem", row);
+            }
+            requests.addLast(cmd);
+          }
+          break;
         case "error":
+          if (ready && ("denied".equals(msg.optString("code")) || "rate".equals(msg.optString("code")) ||
+              "bad".equals(msg.optString("code")))) {
+            show(msg.optString("msg", "The relay declined the request."));
+            break;
+          }
           finish("Relay: " + msg.optString("code", "error") + ". Start another room.");
           break;
         case "ended":
           finish("The room has ended.");
           break;
         default:
-          // Membership notices and guest requests do not change the phone's player.
+          // Ignore unrecognized protocol extensions.
       }
     } catch (JSONException e) {
       finish("The relay sent an invalid room message.");
@@ -222,7 +254,40 @@ final class YtmRoom extends WebSocketListener {
     lastStatus = status;
   }
 
+  private void readPermissions(JSONObject frame) {
+    control = frame.optBoolean("on", frame.optBoolean("control"));
+    queueEdits = frame.optBoolean("queue", true);
+  }
+
+  private boolean permits(JSONObject command) {
+    return InternetCommands.queueEdit(command) ? queueEdits : control;
+  }
+
+  synchronized boolean setPermissions(boolean allow) throws JSONException {
+    if (closed || guest || socket == null || member == null) return false;
+    if (!socket.send(new JSONObject().put("t", "control").put("on", allow).put("queue", allow).toString())) return false;
+    control = queueEdits = allow;
+    if (!allow) requests.clear();
+    return true;
+  }
+
+  synchronized JSONObject takePlayerCommand(JSONObject local) throws JSONException {
+    if (closed || guest || requests.isEmpty()) return null;
+    JSONObject cmd = requests.removeFirst();
+    return permits(cmd) ? InternetCommands.forPlayer(cmd, local) : null;
+  }
+
+  synchronized String sendGuestEdit(JSONObject edit) throws JSONException {
+    if (closed || !ready || !guest) return "The internet room is unavailable.";
+    JSONObject cmd = InternetCommands.request(edit, sharedQueue);
+    if (cmd == null) return "This action is unavailable for the shared queue.";
+    if (!permits(cmd)) return "The host has locked this control.";
+    return socket.send(new JSONObject().put("t", "req").put("cmd", cmd).toString())
+        ? null : "The relay connection closed.";
+  }
+
   private void receiveClock(JSONObject sample) throws JSONException {
+    if (sample != null && sample.optJSONArray("queue") != null) sharedQueue = sample.getJSONArray("queue");
     long now = monotonic.getAsLong();
     playback.update(sample, now + serverOffset, now);
   }
@@ -235,7 +300,7 @@ final class YtmRoom extends WebSocketListener {
   }
 
   synchronized void playerError(String reason) {
-    if (!closed && guest) show("Morphe Music: " + reason);
+    if (!closed) show("Morphe Music: " + reason);
   }
 
   synchronized void unavailable() {
@@ -258,7 +323,8 @@ final class YtmRoom extends WebSocketListener {
   synchronized void publish(JSONObject snapshot, long now) throws JSONException {
     if (!ready || closed) return;
     if (guest) return;
-    JSONObject state = state(snapshot, now);
+    JSONArray rows = new JSONArray();
+    JSONObject state = state(snapshot, now, rows);
     if (state == null) {
       unavailable();
       return;
@@ -271,6 +337,7 @@ final class YtmRoom extends WebSocketListener {
     String signature = state.getInt("index") + "|" + queue;
     boolean changed = !signature.equals(lastQueue) || !vid.equals(lastVideo);
     long expected = lastPosition + (lastPlaying ? now - sentAt : 0);
+    nativeItems = rows;
     if (changed) {
       socket.send(state.toString());
     } else if (playing != lastPlaying || Math.abs(pos - expected) > 750 ||
@@ -293,6 +360,10 @@ final class YtmRoom extends WebSocketListener {
   }
 
   static JSONObject state(JSONObject snapshot, long now) throws JSONException {
+    return state(snapshot, now, new JSONArray());
+  }
+
+  private static JSONObject state(JSONObject snapshot, long now, JSONArray rows) throws JSONException {
     JSONObject clock = snapshot.optJSONObject("clock");
     JSONArray items = snapshot.optJSONArray("items");
     if (!snapshot.optBoolean("ok") || items == null || clock == null ||
@@ -318,6 +389,7 @@ final class YtmRoom extends WebSocketListener {
       String artist = row.optString("artist");
       if (!artist.isEmpty()) artists.put(new JSONObject().put("name", artist));
       if (i == current) index = queue.length();
+      rows.put(new JSONObject().put("id", row.optString("id")).put("videoId", id));
       queue.put(new JSONObject().put("id", id).put("title", row.optString("title", id))
           .put("artists", artists).put("thumbs", new JSONArray()));
     }

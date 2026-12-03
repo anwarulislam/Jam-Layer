@@ -4,20 +4,20 @@ Morphe phones and ytm-rs desktops can host or join the same internet room on Wi-
 
 ## Install and pair
 
-- **Updating this fork or keeping upstream Jam Layer installed?** [Download the side-by-side APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-ytmrs.apk). In Morphe Music, select `io.github.anwarulislam.jamlayer` as the Jam companion package.
-- **Does your Morphe build only recognize the original companion?** [Download the default-package APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). This build uses Morphe's default `app.morphe.jam.companion` package. If upstream Jam Layer is installed, uninstall that companion first because the signing keys differ. Keep Morphe Music installed.
-
-Enable **Jam queue sharing** in Morphe Music, confirm the selected package, then pair from its Jam controls. Open Morphe Music and play a song locally once to initialize the player on each phone.
+1. Install or update [the Jam Layer APK](https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk). Its Android package is `app.morphe.jam.companion`. Updates from this fork's default-package build use the same signing key. Android requires uninstalling a differently signed upstream companion before switching to this fork.
+2. To update the Join field and the guest-control switch **inside Music**, select the [1.4.0 Music patch bundle](https://github.com/anwarulislam/Jam-Layer/releases/download/ytmrs-1.4.0/jam-layer-music-1.4.0.mpp) in Morphe Manager. Repatch your supported Music APK with **Jam queue sharing** enabled. Use your existing Manager signing setup.
+3. Enable Jam queue sharing in Morphe Music and pair the companion if prompted. Start a song locally on each phone to initialize its player.
 
 ## Listen over the internet
 
-1. Start a Jam in Morphe Music, tap **Invite people**, and copy the six-character code. You can also use **Host internet room** in the companion or **Listen together → Start** in desktop ytm-rs.
-2. Desktop listeners enter the code under **Listen together**. On a phone, enter the same six characters under **Jam Layer for ytm-rs → Join internet room**.
-3. To join from an existing Morphe Music install, open **Jam → Join with code → Scan QR**. Jam Layer opens a six-character input with a separate camera option. You can also paste `morphejam://room/ABC234` directly into the Music dialog, replacing `ABC234` with your room code. For bare six-character input directly in that dialog, repatch Music with the [optional Manager bundle](music-patch/README.md).
-4. Change tracks, pause, or seek on the host. A phone guest adds a missing track to its own Music queue and follows the host's position. The song must be playable on that device.
-5. In the companion, tap **Leave or end internet room** when finished. Leaving as a guest keeps the room available to the others. Ending as host closes the room. If your connection drops, rejoin an active room or start a new one.
+1. Start a Jam in Morphe Music and open **Invite people**, or start a room in desktop ytm-rs under **Listen together**. Share the six-character code.
+2. In Music, choose **Join with code** and enter those six characters. In ytm-rs, enter them under **Listen together**. The companion's **Join internet room** also accepts the same code.
+3. The Android host can turn **Guest edits** on or off in the Music Jam panel, or use **Allow guest controls and queue edits** in the companion. Rooms start locked. When enabled, guests can control playback and add songs. Turning the switch off also discards waiting guest requests. People can keep listening.
+4. Use **Leave** or **End** when finished. A guest leaving keeps the room open for everyone else.
 
-Phone-hosted internet rooms use host-only controls. Anyone with the code can join while the room is open. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
+If Music still asks for the old code format or its switch is disabled, it is using an older patch. Until you repatch Music, use the companion's Join field and host switch.
+
+Anyone with the code can join an open room. Both clients default to the stock ytm-rs Cloudflare relay. For a self-hosted relay, set **Relay address** on the phones and launch desktop ytm-rs with `YTM_JAM_SERVER` set to the same `wss://` origin.
 
 ## Upstream nearby Jam Layer
 

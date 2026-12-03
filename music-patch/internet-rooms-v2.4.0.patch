@@ -11,8 +11,41 @@ index 7fbff20..fc2831a 100644
                          ? str("morphe_music_jam_details")
                          : "Joining".equals(role)
                          ? str("morphe_music_jam_cancel")
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamClock.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamClock.java
+index 2fec4e4..554521d 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamClock.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamClock.java
+@@ -461,6 +461,15 @@ public final class JamClock {
+
+     @SuppressWarnings("unused")
+     public static boolean offerSeek(long target) {
++        if (JamUI.internetListener()) {
++            try {
++                Activity a = JamUI.activity(null);
++                if (a != null) JamUI.edit(a, JamUI.command("SEEK").put("position", Math.max(0L, target)));
++            } catch (Exception error) {
++                JamUI.unsupported();
++            }
++            return true;
++        }
+         if (!JamMirror.active()) return false;
+         if (sample == null) return true;
+         long duration = sample.optLong("duration");
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamDownloadPreference.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamDownloadPreference.java
+index cdccdb4..c3efada 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamDownloadPreference.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamDownloadPreference.java
+@@ -21,7 +21,7 @@ import app.morphe.extension.shared.Utils;
+ public final class JamDownloadPreference extends Preference {
+
+     private static final Uri RELEASES = Uri.parse(
+-        "https://github.com/AgentKosticka/Jam-Layer/releases/latest"
++        "https://github.com/anwarulislam/Jam-Layer/releases/latest/download/jam-layer-morphe-default.apk"
+     );
+
+     public JamDownloadPreference(Context context, AttributeSet attrs) {
 diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
-index d3340b1..2764b1b 100644
+index d3340b1..78db18d 100644
 --- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
 +++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPanel.java
 @@ -39,7 +39,7 @@ final class JamPanel {
@@ -32,15 +65,6 @@ index d3340b1..2764b1b 100644
          if (JamUI.pending > 0) return str("morphe_music_jam_updating");
          if ("Host".equals(r)) {
              assert s != null;
-@@ -174,7 +175,7 @@ final class JamPanel {
-                 edits.setTextSize(15);
-                 edits.setMinHeight(JamUI.dp(activity, 56));
-                 edits.setChecked(allowed);
--                edits.setEnabled(!busy);
-+                edits.setEnabled(!busy && !"Internet".equals(state.optString("transport")));
-                 actions.addView(edits, new LinearLayout.LayoutParams(-1, -2));
-                 edits.setOnCheckedChangeListener((b, checked) -> {
-                     edits.setEnabled(false);
 @@ -199,10 +200,10 @@ final class JamPanel {
                      !busy,
                      () -> JamUI.edit(activity, JamUI.command("END"))
@@ -54,11 +78,83 @@ index d3340b1..2764b1b 100644
                          ? str("morphe_music_jam_participant_help")
                          : str("morphe_music_jam_joining_help")
                  );
+diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPlayback.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPlayback.java
+index 5b002f2..a406248 100644
+--- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPlayback.java
++++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamPlayback.java
+@@ -147,6 +147,16 @@ public final class JamPlayback {
+
+     @SuppressWarnings("unused")
+     public static boolean queueTap(Object item) {
++        if (JamUI.internetListener()) {
++            try {
++                Activity a = JamUI.activity(null);
++                if (a != null) JamUI.edit(a, JamUI.command("PLAY")
++                        .put("videoId", YouTubeMusicBridge.access().patch_jamVideoId(item)));
++            } catch (Exception error) {
++                JamUI.unsupported();
++            }
++            return true;
++        }
+         if (!participant()) return false;
+         if (JamMirror.selection(item) < 0) {
+             Utils.runOnMainThread(() -> {
+@@ -186,7 +196,8 @@ public final class JamPlayback {
+     }
+
+     private static boolean playButtonSafely(View view) {
+-        if (!participant()) return false;
++        boolean internet = JamUI.internetListener();
++        if (!participant() && !internet) return false;
+         String name = buttonName(view);
+         if (
+                 "player_control_next_button".equals(name) ||
+@@ -201,6 +212,10 @@ public final class JamPlayback {
+             return true;
+         }
+         if (!isPlayPauseButton(view)) return false;
++        if (internet) {
++            JamUI.edit(view.getContext(), JamUI.command("TOGGLE"));
++            return true;
++        }
+         Boolean playing = JamClock.hostPlaying();
+         if (playing == null) {
+             Utils.showToastLong(str("morphe_music_jam_waiting_host_queue"));
 diff --git a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
-index 7881ee7..6497666 100644
+index 7881ee7..8b9e2b5 100644
 --- a/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
 +++ b/extensions/music/src/main/java/app/morphe/extension/music/patches/jam/JamUI.java
-@@ -648,7 +648,7 @@ public final class JamUI {
+@@ -77,6 +77,10 @@ public final class JamUI {
+     private static volatile boolean joining;
+     static int pending;
+
++    static boolean internetListener() {
++        return "Internet listener".equals(JamPanel.role(latest));
++    }
++
+     static boolean participant() {
+         String role = JamPanel.role(latest);
+         return (
+@@ -643,12 +647,26 @@ public final class JamUI {
+         }
+     }
+
++    private static boolean validInvite(String value) {
++        String code = value;
++        for (String prefix : new String[]{"morphejam://room/", "ytm-rs://jam/",
++                "https://grapedjuice.github.io/ytm-rs/jam/?c="}) {
++            if (value.startsWith(prefix)) {
++                code = value.substring(prefix.length());
++                break;
++            }
++        }
++        if (value.equals(code) && value.startsWith("morphejam://")) return true;
++        return code.replace("-", "").replaceAll("\\s", "").toUpperCase(Locale.ROOT)
++                .matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}");
++    }
++
+     static void join(Context c) {
+         LinearLayout content = new LinearLayout(c);
          content.setOrientation(LinearLayout.VERTICAL);
          content.setPadding(0, dp(c, 8), 0, 0);
          TextView hint = new TextView(c);
@@ -67,19 +163,25 @@ index 7881ee7..6497666 100644
          hint.setTextSize(14);
          hint.setTextColor(ThemeUtils.getAppForegroundColor());
          hint.setPadding(0, 0, 0, dp(c, 16));
-@@ -692,9 +692,9 @@ public final class JamUI {
-                     .toUpperCase(Locale.ROOT);
-             if (
-                     !value.startsWith("morphejam://") &&
+@@ -686,15 +704,8 @@ public final class JamUI {
+         });
+         addDialogButton(ui, str("morphe_music_jam_join"), false, () -> {
+             String value = input.getText().toString().trim();
+-            String normalized = value
+-                    .replace("-", "")
+-                    .replace(" ", "")
+-                    .toUpperCase(Locale.ROOT);
+-            if (
+-                    !value.startsWith("morphejam://") &&
 -                            !normalized.matches("[A-HJ-NP-Z2-9]{8}")
-+                            !normalized.matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}|[A-HJ-NP-Z2-9]{8}")
-             ) {
+-            ) {
 -                input.setError(str("morphe_music_jam_invalid_invite"));
++            if (!validInvite(value)) {
 +                input.setError(str("jam_layer_internet_invalid_code"));
                  return;
              }
              try {
-@@ -739,7 +739,7 @@ public final class JamUI {
+@@ -739,7 +750,7 @@ public final class JamUI {
                  Pair<Dialog, LinearLayout> ui = createDialog(
                          c,
                          str("morphe_music_jam_join_your_jam"),
@@ -88,6 +190,34 @@ index 7881ee7..6497666 100644
                                  str("morphe_music_jam_code_expires"),
                                  minutes
                          ),
+@@ -824,7 +835,7 @@ public final class JamUI {
+         if (!ENABLED) return false;
+         String[] decoded = QueueCommand.decode(bytes);
+         Activity a = Utils.getActivity();
+-        if (participant()) {
++        if (participant() || internetListener()) {
+             if (decoded == null) {
+                 unsupported();
+                 return true;
+@@ -867,7 +878,7 @@ public final class JamUI {
+                         companion,
+                         new JSONObject().put("op", "STATE")
+                 );
+-                if (!"Participant".equals(state.optString("role"))) {
++                if (!"Participant".equals(state.optString("role")) && !"Internet listener".equals(state.optString("role"))) {
+                     local.run();
+                     return;
+                 }
+diff --git a/gradle.properties b/gradle.properties
+index ce1edbf..993fcc5 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,4 +5,4 @@ android.useAndroidX = true
+ kotlin.code.style = official
+ # Extensions are Java only. Prevents adding the Kotlin stdlib.
+ kotlin.stdlib.default.dependency = false
+-version = 2.4.0
++version = 2.4.1-jam.1
 diff --git a/patches/build.gradle.kts b/patches/build.gradle.kts
 index 552de44..f792f4a 100644
 --- a/patches/build.gradle.kts
@@ -110,11 +240,803 @@ index 552de44..f792f4a 100644
          license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
      }
  }
+diff --git a/patches/src/main/resources/addresources/values-af-rZA/music/strings.xml b/patches/src/main/resources/addresources/values-af-rZA/music/strings.xml
+index fb7a303..94643d0 100644
+--- a/patches/src/main/resources/addresources/values-af-rZA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-af-rZA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Sluit aan met ’n kode</string>
+   <string name="morphe_music_jam_join">Sluit aan</string>
+   <string name="morphe_music_jam_scan_qr">Skandeer QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Voer die agtkarakter-kode in of plak ’n uitnodiging</string>
+   <string name="morphe_music_jam_join_your_jam">Sluit by jou Jam aan</string>
+   <string name="morphe_music_jam_copy_code">Kopieer kode</string>
+   <string name="morphe_music_jam_code_clip">Jam-kode</string>
+diff --git a/patches/src/main/resources/addresources/values-am-rET/music/strings.xml b/patches/src/main/resources/addresources/values-am-rET/music/strings.xml
+index d8bd569..c481efd 100644
+--- a/patches/src/main/resources/addresources/values-am-rET/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-am-rET/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">በኮድ ይቀላቀሉ</string>
+   <string name="morphe_music_jam_join">ተቀላቀል</string>
+   <string name="morphe_music_jam_scan_qr">QR ስካን አድርግ</string>
+-  <string name="morphe_music_jam_invalid_invite">ስምንት-ፊደላት ኮዱን ያስገቡ ወይም የግብዣ መልእክቱን ይለጥፉ</string>
+   <string name="morphe_music_jam_join_your_jam">ጃምዎን ይቀላቀሉ</string>
+   <string name="morphe_music_jam_copy_code">ኮዱን ኮፒ አድርግ</string>
+   <string name="morphe_music_jam_code_clip">የጃም ኮድ</string>
+diff --git a/patches/src/main/resources/addresources/values-ar-rSA/music/strings.xml b/patches/src/main/resources/addresources/values-ar-rSA/music/strings.xml
+index bd01c7c..794db3e 100644
+--- a/patches/src/main/resources/addresources/values-ar-rSA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ar-rSA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">الانضمام باستخدام رمز</string>
+   <string name="morphe_music_jam_join">انضمام</string>
+   <string name="morphe_music_jam_scan_qr">مسح رمز QR</string>
+-  <string name="morphe_music_jam_invalid_invite">أدخل الرمز المكوّن من ثماني أحرف أو الصق رابط دعوة</string>
+   <string name="morphe_music_jam_join_your_jam">انضم إلى جلسة Jam الخاصة بك</string>
+   <string name="morphe_music_jam_copy_code">نسخ الرمز</string>
+   <string name="morphe_music_jam_code_clip">رمز Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-as-rIN/music/strings.xml b/patches/src/main/resources/addresources/values-as-rIN/music/strings.xml
+index e00a79b..a1cf74e 100644
+--- a/patches/src/main/resources/addresources/values-as-rIN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-as-rIN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">এটা কোডৰ সৈতে যোগ দিয়ক</string>
+   <string name="morphe_music_jam_join">যোগ দিয়ক</string>
+   <string name="morphe_music_jam_scan_qr">QR স্কেন কৰক</string>
+-  <string name="morphe_music_jam_invalid_invite">আঠ-অক্ষৰৰ কোডটো লিখক অথবা আমন্ত্ৰণটো পেষ্ট কৰক</string>
+   <string name="morphe_music_jam_join_your_jam">আপোনাৰ Jam-ত যোগ দিয়ক</string>
+   <string name="morphe_music_jam_copy_code">কোড কপি কৰক</string>
+   <string name="morphe_music_jam_code_clip">Jam কোড</string>
+diff --git a/patches/src/main/resources/addresources/values-az-rAZ/music/strings.xml b/patches/src/main/resources/addresources/values-az-rAZ/music/strings.xml
+index 885c737..c26f28b 100644
+--- a/patches/src/main/resources/addresources/values-az-rAZ/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-az-rAZ/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Kodla qoşul</string>
+   <string name="morphe_music_jam_join">Qoşul</string>
+   <string name="morphe_music_jam_scan_qr">QR-ı Skanla</string>
+-  <string name="morphe_music_jam_invalid_invite">Səkkiz simvollu kodu daxil et və ya dəvəti yapışdır</string>
+   <string name="morphe_music_jam_join_your_jam">Jam-inizə qoşulun</string>
+   <string name="morphe_music_jam_copy_code">Kodu köçür</string>
+   <string name="morphe_music_jam_code_clip">Jam kodu</string>
+diff --git a/patches/src/main/resources/addresources/values-be-rBY/music/strings.xml b/patches/src/main/resources/addresources/values-be-rBY/music/strings.xml
+index 2e1d9fa..e93de96 100644
+--- a/patches/src/main/resources/addresources/values-be-rBY/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-be-rBY/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Далучыцца з кодам</string>
+   <string name="morphe_music_jam_join">Далучыцца</string>
+   <string name="morphe_music_jam_scan_qr">Сканаваць QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Увядзіце васьмізначны код або ўстаўце запрашэнне</string>
+   <string name="morphe_music_jam_join_your_jam">Далучыцеся да вашага Jam</string>
+   <string name="morphe_music_jam_copy_code">Капіяваць код</string>
+   <string name="morphe_music_jam_code_clip">Код джэма</string>
+diff --git a/patches/src/main/resources/addresources/values-bg-rBG/music/strings.xml b/patches/src/main/resources/addresources/values-bg-rBG/music/strings.xml
+index bc61cf1..64d7ee9 100644
+--- a/patches/src/main/resources/addresources/values-bg-rBG/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-bg-rBG/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Присъединяване с код</string>
+   <string name="morphe_music_jam_join">Присъединяване</string>
+   <string name="morphe_music_jam_scan_qr">Сканиране на QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Въведете кода от осем знака или поставете покана</string>
+   <string name="morphe_music_jam_join_your_jam">Присъединете се към вашия Jam</string>
+   <string name="morphe_music_jam_copy_code">Копиране на кода</string>
+   <string name="morphe_music_jam_code_clip">Код за Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-bn-rBD/music/strings.xml b/patches/src/main/resources/addresources/values-bn-rBD/music/strings.xml
+index 4bc76ef..4c8eeed 100644
+--- a/patches/src/main/resources/addresources/values-bn-rBD/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-bn-rBD/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">কোড দিয়ে যোগ দিন</string>
+   <string name="morphe_music_jam_join">যোগ দিন</string>
+   <string name="morphe_music_jam_scan_qr">QR স্ক্যান করুন</string>
+-  <string name="morphe_music_jam_invalid_invite">আট অক্ষরের কোডটি লিখুন বা একটি আমন্ত্রণ পেস্ট করুন</string>
+   <string name="morphe_music_jam_join_your_jam">আপনার Jam-এ যোগ দিন</string>
+   <string name="morphe_music_jam_copy_code">কোড কপি করুন</string>
+   <string name="morphe_music_jam_code_clip">Jam কোড</string>
+diff --git a/patches/src/main/resources/addresources/values-bs-rBA/music/strings.xml b/patches/src/main/resources/addresources/values-bs-rBA/music/strings.xml
+index 106491a..795bdd0 100644
+--- a/patches/src/main/resources/addresources/values-bs-rBA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-bs-rBA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pridruži se pomoću koda</string>
+   <string name="morphe_music_jam_join">Pridruži se</string>
+   <string name="morphe_music_jam_scan_qr">Skeniraj QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Unesite kod od osam znakova ili zalijepite pozivnicu</string>
+   <string name="morphe_music_jam_join_your_jam">Pridruži se svom Jam-u</string>
+   <string name="morphe_music_jam_copy_code">Kopiraj kod</string>
+   <string name="morphe_music_jam_code_clip">Jam kod</string>
+diff --git a/patches/src/main/resources/addresources/values-ca-rES/music/strings.xml b/patches/src/main/resources/addresources/values-ca-rES/music/strings.xml
+index 329dc7e..96183c6 100644
+--- a/patches/src/main/resources/addresources/values-ca-rES/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ca-rES/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Uneix-te amb un codi</string>
+   <string name="morphe_music_jam_join">Uneix-te</string>
+   <string name="morphe_music_jam_scan_qr">Escaneja el QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Introdueix el codi de vuit caràcters o enganxa una invitació</string>
+   <string name="morphe_music_jam_join_your_jam">Uneix-te al teu Jam</string>
+   <string name="morphe_music_jam_copy_code">Copia el codi</string>
+   <string name="morphe_music_jam_code_clip">Codi del Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ckb-rIR/music/strings.xml b/patches/src/main/resources/addresources/values-ckb-rIR/music/strings.xml
+index 48caedd..7bf557d 100644
+--- a/patches/src/main/resources/addresources/values-ckb-rIR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ckb-rIR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">بە کۆدێک پەیوەند ببە</string>
+   <string name="morphe_music_jam_join">پەیوەندی بکە</string>
+   <string name="morphe_music_jam_scan_qr">سکانکردنی QR</string>
+-  <string name="morphe_music_jam_invalid_invite">کۆدی هەشت پیت بنوسە یان بانگهێشتنامەیەک لێرە دابنێ</string>
+   <string name="morphe_music_jam_join_your_jam">بەشداربە لە Jam-ەکەتدا</string>
+   <string name="morphe_music_jam_copy_code">کۆپی کۆدەکە</string>
+   <string name="morphe_music_jam_code_clip">کۆدی Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-cs-rCZ/music/strings.xml b/patches/src/main/resources/addresources/values-cs-rCZ/music/strings.xml
+index 1116115..c15c0a9 100644
+--- a/patches/src/main/resources/addresources/values-cs-rCZ/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-cs-rCZ/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Připojit se kódem</string>
+   <string name="morphe_music_jam_join">Připojit se</string>
+   <string name="morphe_music_jam_scan_qr">Naskenovat QR kód</string>
+-  <string name="morphe_music_jam_invalid_invite">Zadejte osmiznakový kód nebo vložte pozvánku.</string>
+   <string name="morphe_music_jam_join_your_jam">Připojte se ke svému Jamu</string>
+   <string name="morphe_music_jam_copy_code">Kopírovat kód</string>
+   <string name="morphe_music_jam_code_clip">Kód Jamu</string>
+diff --git a/patches/src/main/resources/addresources/values-da-rDK/music/strings.xml b/patches/src/main/resources/addresources/values-da-rDK/music/strings.xml
+index 35061ec..9feeb22 100644
+--- a/patches/src/main/resources/addresources/values-da-rDK/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-da-rDK/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Deltag med en kode</string>
+   <string name="morphe_music_jam_join">Deltag</string>
+   <string name="morphe_music_jam_scan_qr">Scan QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Indtast den otte tegn lange kode, eller indsæt en invitation</string>
+   <string name="morphe_music_jam_join_your_jam">Deltag i din Jam</string>
+   <string name="morphe_music_jam_copy_code">Kopier kode</string>
+   <string name="morphe_music_jam_code_clip">Jam-kode</string>
+diff --git a/patches/src/main/resources/addresources/values-de-rDE/music/strings.xml b/patches/src/main/resources/addresources/values-de-rDE/music/strings.xml
+index d1b1040..592dd0b 100644
+--- a/patches/src/main/resources/addresources/values-de-rDE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-de-rDE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Mit einem Code beitreten</string>
+   <string name="morphe_music_jam_join">Beitreten</string>
+   <string name="morphe_music_jam_scan_qr">QR-Code scannen</string>
+-  <string name="morphe_music_jam_invalid_invite">Gib den achtstelligen Code ein oder füge eine Einladung ein</string>
+   <string name="morphe_music_jam_join_your_jam">Deinem Jam beitreten</string>
+   <string name="morphe_music_jam_copy_code">Code kopieren</string>
+   <string name="morphe_music_jam_code_clip">Jam-Code</string>
+diff --git a/patches/src/main/resources/addresources/values-el-rGR/music/strings.xml b/patches/src/main/resources/addresources/values-el-rGR/music/strings.xml
+index 0add0f3..84d9ec1 100644
+--- a/patches/src/main/resources/addresources/values-el-rGR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-el-rGR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Συμμετοχή με κωδικό</string>
+   <string name="morphe_music_jam_join">Συμμετοχή</string>
+   <string name="morphe_music_jam_scan_qr">Σάρωση QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Εισαγάγετε τον κωδικό των οκτώ χαρακτήρων ή επικολλήστε μια πρόσκληση</string>
+   <string name="morphe_music_jam_join_your_jam">Συμμετοχή στο Jam σας</string>
+   <string name="morphe_music_jam_copy_code">Αντιγραφή κωδικού</string>
+   <string name="morphe_music_jam_code_clip">Κωδικός Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-es-rES/music/strings.xml b/patches/src/main/resources/addresources/values-es-rES/music/strings.xml
+index 1e8a923..1c85289 100644
+--- a/patches/src/main/resources/addresources/values-es-rES/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-es-rES/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Unirse con un código</string>
+   <string name="morphe_music_jam_join">Unirse</string>
+   <string name="morphe_music_jam_scan_qr">Escanear QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Introduce el código de ocho caracteres o pega una invitación</string>
+   <string name="morphe_music_jam_join_your_jam">Unirse a tu Jam</string>
+   <string name="morphe_music_jam_copy_code">Copiar código</string>
+   <string name="morphe_music_jam_code_clip">Código de Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-et-rEE/music/strings.xml b/patches/src/main/resources/addresources/values-et-rEE/music/strings.xml
+index 55aa194..d2d8161 100644
+--- a/patches/src/main/resources/addresources/values-et-rEE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-et-rEE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Liitu koodiga</string>
+   <string name="morphe_music_jam_join">Liitu</string>
+   <string name="morphe_music_jam_scan_qr">Skanni QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Sisesta kaheksamärgiline kood või kleebi kutse</string>
+   <string name="morphe_music_jam_join_your_jam">Liitu oma Jamiga</string>
+   <string name="morphe_music_jam_copy_code">Kopeeri kood</string>
+   <string name="morphe_music_jam_code_clip">Jami kood</string>
+diff --git a/patches/src/main/resources/addresources/values-eu-rES/music/strings.xml b/patches/src/main/resources/addresources/values-eu-rES/music/strings.xml
+index f2b7117..234b82f 100644
+--- a/patches/src/main/resources/addresources/values-eu-rES/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-eu-rES/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Sartu kode batekin</string>
+   <string name="morphe_music_jam_join">Sartu</string>
+   <string name="morphe_music_jam_scan_qr">Eskaneatu QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Sartu zortzi karaktereko kodea edo itsatsi gonbidapena</string>
+   <string name="morphe_music_jam_join_your_jam">Sartu zure Jam-ean</string>
+   <string name="morphe_music_jam_copy_code">Kopiatu kodea</string>
+   <string name="morphe_music_jam_code_clip">Jam kodea</string>
+diff --git a/patches/src/main/resources/addresources/values-fa-rIR/music/strings.xml b/patches/src/main/resources/addresources/values-fa-rIR/music/strings.xml
+index 712bfed..881dd39 100644
+--- a/patches/src/main/resources/addresources/values-fa-rIR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-fa-rIR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">پیوستن با کد</string>
+   <string name="morphe_music_jam_join">پیوستن</string>
+   <string name="morphe_music_jam_scan_qr">اسکن QR</string>
+-  <string name="morphe_music_jam_invalid_invite">کد هشت‌کاراکتری را وارد کنید یا یک دعوت‌نامه را جای‌گذاری کنید</string>
+   <string name="morphe_music_jam_join_your_jam">به Jam خود بپیوندید</string>
+   <string name="morphe_music_jam_copy_code">کپی کد</string>
+   <string name="morphe_music_jam_code_clip">کد Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-fi-rFI/music/strings.xml b/patches/src/main/resources/addresources/values-fi-rFI/music/strings.xml
+index 094e762..fe3ce3a 100644
+--- a/patches/src/main/resources/addresources/values-fi-rFI/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-fi-rFI/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Liity koodilla</string>
+   <string name="morphe_music_jam_join">Liity</string>
+   <string name="morphe_music_jam_scan_qr">Skannaa QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Anna kahdeksanmerkkinen koodi tai liitä kutsu</string>
+   <string name="morphe_music_jam_join_your_jam">Liity Jamiisi</string>
+   <string name="morphe_music_jam_copy_code">Kopioi koodi</string>
+   <string name="morphe_music_jam_code_clip">Jam-koodi</string>
+diff --git a/patches/src/main/resources/addresources/values-fil-rPH/music/strings.xml b/patches/src/main/resources/addresources/values-fil-rPH/music/strings.xml
+index f88e51e..17ed5b2 100644
+--- a/patches/src/main/resources/addresources/values-fil-rPH/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-fil-rPH/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Sumali gamit ang code</string>
+   <string name="morphe_music_jam_join">Sumali</string>
+   <string name="morphe_music_jam_scan_qr">I-scan ang QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Ilagay ang walong karakter na code o i-paste ang isang imbitasyon</string>
+   <string name="morphe_music_jam_join_your_jam">Sumali sa iyong Jam</string>
+   <string name="morphe_music_jam_copy_code">Kopyahin ang code</string>
+   <string name="morphe_music_jam_code_clip">Code ng Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-fr-rFR/music/strings.xml b/patches/src/main/resources/addresources/values-fr-rFR/music/strings.xml
+index ebf5d0d..619b70b 100644
+--- a/patches/src/main/resources/addresources/values-fr-rFR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-fr-rFR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Rejoindre avec un code</string>
+   <string name="morphe_music_jam_join">Rejoindre</string>
+   <string name="morphe_music_jam_scan_qr">Scanner le QR code</string>
+-  <string name="morphe_music_jam_invalid_invite">Entrez le code à huit caractères ou collez une invitation</string>
+   <string name="morphe_music_jam_join_your_jam">Rejoignez votre Jam</string>
+   <string name="morphe_music_jam_copy_code">Copier le code</string>
+   <string name="morphe_music_jam_code_clip">Code Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ga-rIE/music/strings.xml b/patches/src/main/resources/addresources/values-ga-rIE/music/strings.xml
+index ff19bd9..fddb8c6 100644
+--- a/patches/src/main/resources/addresources/values-ga-rIE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ga-rIE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Glac páirt le cód</string>
+   <string name="morphe_music_jam_join">Glac páirt</string>
+   <string name="morphe_music_jam_scan_qr">Scanáil QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Cuir isteach an cód ocht gcarachtar nó greamaigh cuireadh.</string>
+   <string name="morphe_music_jam_join_your_jam">Glac páirt i do Jam</string>
+   <string name="morphe_music_jam_copy_code">Cóipeáil cód</string>
+   <string name="morphe_music_jam_code_clip">Cód Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-gl-rES/music/strings.xml b/patches/src/main/resources/addresources/values-gl-rES/music/strings.xml
+index 697a848..6638a2e 100644
+--- a/patches/src/main/resources/addresources/values-gl-rES/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-gl-rES/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Unirse cun código</string>
+   <string name="morphe_music_jam_join">Unirse</string>
+   <string name="morphe_music_jam_scan_qr">Escanear QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Introduce o código de oito caracteres ou pega unha invitación</string>
+   <string name="morphe_music_jam_join_your_jam">Únete á túa Jam</string>
+   <string name="morphe_music_jam_copy_code">Copiar código</string>
+   <string name="morphe_music_jam_code_clip">Código da Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-hi-rIN/music/strings.xml b/patches/src/main/resources/addresources/values-hi-rIN/music/strings.xml
+index b891c65..a264b65 100644
+--- a/patches/src/main/resources/addresources/values-hi-rIN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-hi-rIN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">कोड से जुड़ें</string>
+   <string name="morphe_music_jam_join">जुड़ें</string>
+   <string name="morphe_music_jam_scan_qr">QR स्कैन करें</string>
+-  <string name="morphe_music_jam_invalid_invite">आठ अंकों वाला कोड डालें या इन्विटेशन पेस्ट करें</string>
+   <string name="morphe_music_jam_join_your_jam">अपने Jam से जुड़ें</string>
+   <string name="morphe_music_jam_copy_code">कोड कॉपी करें</string>
+   <string name="morphe_music_jam_code_clip">Jam कोड</string>
+diff --git a/patches/src/main/resources/addresources/values-hr-rHR/music/strings.xml b/patches/src/main/resources/addresources/values-hr-rHR/music/strings.xml
+index c678404..c16bbb0 100644
+--- a/patches/src/main/resources/addresources/values-hr-rHR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-hr-rHR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pridružite se kodom</string>
+   <string name="morphe_music_jam_join">Pridružite se</string>
+   <string name="morphe_music_jam_scan_qr">Skenirajte QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Unesite kod od osam znakova ili zalijepite pozivnicu.</string>
+   <string name="morphe_music_jam_join_your_jam">Pridružite se svom Jamu</string>
+   <string name="morphe_music_jam_copy_code">Kopirajte kod</string>
+   <string name="morphe_music_jam_code_clip">Jam kod</string>
+diff --git a/patches/src/main/resources/addresources/values-hu-rHU/music/strings.xml b/patches/src/main/resources/addresources/values-hu-rHU/music/strings.xml
+index c766d6d..1f3bfe3 100644
+--- a/patches/src/main/resources/addresources/values-hu-rHU/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-hu-rHU/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Csatlakozás kóddal</string>
+   <string name="morphe_music_jam_join">Csatlakozás</string>
+   <string name="morphe_music_jam_scan_qr">QR-kód beolvasása</string>
+-  <string name="morphe_music_jam_invalid_invite">Add meg a nyolc karakterből álló kódot, vagy illessz be egy meghívót.</string>
+   <string name="morphe_music_jam_join_your_jam">Csatlakozz a Jamedhez.</string>
+   <string name="morphe_music_jam_copy_code">Kód másolása</string>
+   <string name="morphe_music_jam_code_clip">Jam-kód</string>
+diff --git a/patches/src/main/resources/addresources/values-hy-rAM/music/strings.xml b/patches/src/main/resources/addresources/values-hy-rAM/music/strings.xml
+index 149d688..a495dea 100644
+--- a/patches/src/main/resources/addresources/values-hy-rAM/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-hy-rAM/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Միացեք կոդով</string>
+   <string name="morphe_music_jam_join">Միանալ</string>
+   <string name="morphe_music_jam_scan_qr">Սկանավորել QR-ը</string>
+-  <string name="morphe_music_jam_invalid_invite">Մուտքագրեք ութնիշանոց կոդը կամ տեղադրեք հրավերը</string>
+   <string name="morphe_music_jam_join_your_jam">Միացեք ձեր Jam-ին</string>
+   <string name="morphe_music_jam_copy_code">Պատճենել կոդը</string>
+   <string name="morphe_music_jam_code_clip">Jam-ի կոդ</string>
+diff --git a/patches/src/main/resources/addresources/values-in-rID/music/strings.xml b/patches/src/main/resources/addresources/values-in-rID/music/strings.xml
+index ca5495c..27e706a 100644
+--- a/patches/src/main/resources/addresources/values-in-rID/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-in-rID/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Gabung dengan kode</string>
+   <string name="morphe_music_jam_join">Gabung</string>
+   <string name="morphe_music_jam_scan_qr">Pindai QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Masukkan kode delapan karakter atau tempelkan undangan</string>
+   <string name="morphe_music_jam_join_your_jam">Gabung dengan Jam Anda</string>
+   <string name="morphe_music_jam_copy_code">Salin kode</string>
+   <string name="morphe_music_jam_code_clip">Kode Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-is-rIS/music/strings.xml b/patches/src/main/resources/addresources/values-is-rIS/music/strings.xml
+index 1af7cff..485e615 100644
+--- a/patches/src/main/resources/addresources/values-is-rIS/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-is-rIS/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Tengjast með kóða</string>
+   <string name="morphe_music_jam_join">Tengjast</string>
+   <string name="morphe_music_jam_scan_qr">Skanna QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Sláðu inn átta stafa kóðann eða límdu inn boð.</string>
+   <string name="morphe_music_jam_join_your_jam">Tengdu þig við Jam-ið þitt</string>
+   <string name="morphe_music_jam_copy_code">Afrita kóða</string>
+   <string name="morphe_music_jam_code_clip">Jam-kóði</string>
+diff --git a/patches/src/main/resources/addresources/values-it-rIT/music/strings.xml b/patches/src/main/resources/addresources/values-it-rIT/music/strings.xml
+index c0fd783..1758426 100644
+--- a/patches/src/main/resources/addresources/values-it-rIT/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-it-rIT/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Unisciti con un codice</string>
+   <string name="morphe_music_jam_join">Unisciti</string>
+   <string name="morphe_music_jam_scan_qr">Scansiona QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Inserisci il codice di otto caratteri o incolla un invito</string>
+   <string name="morphe_music_jam_join_your_jam">Unisciti alla tua Jam</string>
+   <string name="morphe_music_jam_copy_code">Copia codice</string>
+   <string name="morphe_music_jam_code_clip">Codice Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-iw-rIL/music/strings.xml b/patches/src/main/resources/addresources/values-iw-rIL/music/strings.xml
+index ecaa575..c40c6da 100644
+--- a/patches/src/main/resources/addresources/values-iw-rIL/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-iw-rIL/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">הצטרף עם קוד</string>
+   <string name="morphe_music_jam_join">הצטרף</string>
+   <string name="morphe_music_jam_scan_qr">סרוק QR</string>
+-  <string name="morphe_music_jam_invalid_invite">הזן את הקוד בן שמונה התווים או הדבק הזמנה.</string>
+   <string name="morphe_music_jam_join_your_jam">הצטרף ל-Jam שלך</string>
+   <string name="morphe_music_jam_copy_code">העתק קוד</string>
+   <string name="morphe_music_jam_code_clip">קוד Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ja-rJP/music/strings.xml b/patches/src/main/resources/addresources/values-ja-rJP/music/strings.xml
+index 8fbe8a5..d4dd72a 100644
+--- a/patches/src/main/resources/addresources/values-ja-rJP/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ja-rJP/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">コードで参加</string>
+   <string name="morphe_music_jam_join">参加</string>
+   <string name="morphe_music_jam_scan_qr">QR コードをスキャン</string>
+-  <string name="morphe_music_jam_invalid_invite">8 文字のコードを入力するか、招待を貼り付けてください</string>
+   <string name="morphe_music_jam_join_your_jam">あなたの Jam に参加</string>
+   <string name="morphe_music_jam_copy_code">コードをコピー</string>
+   <string name="morphe_music_jam_code_clip">Jam コード</string>
+diff --git a/patches/src/main/resources/addresources/values-ka-rGE/music/strings.xml b/patches/src/main/resources/addresources/values-ka-rGE/music/strings.xml
+index d7c7d61..ecadc56 100644
+--- a/patches/src/main/resources/addresources/values-ka-rGE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ka-rGE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">კოდით შეერთება</string>
+   <string name="morphe_music_jam_join">შეერთება</string>
+   <string name="morphe_music_jam_scan_qr">QR-ის სკანირება</string>
+-  <string name="morphe_music_jam_invalid_invite">შეიყვანეთ რვასიმბოლოიანი კოდი ან ჩასვით მოწვევა</string>
+   <string name="morphe_music_jam_join_your_jam">შემოუერთდით თქვენს Jam-ს</string>
+   <string name="morphe_music_jam_copy_code">კოდის კოპირება</string>
+   <string name="morphe_music_jam_code_clip">Jam-ის კოდი</string>
+diff --git a/patches/src/main/resources/addresources/values-kk-rKZ/music/strings.xml b/patches/src/main/resources/addresources/values-kk-rKZ/music/strings.xml
+index dfe0ac9..30b11ba 100644
+--- a/patches/src/main/resources/addresources/values-kk-rKZ/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-kk-rKZ/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Код арқылы қосылу</string>
+   <string name="morphe_music_jam_join">Қосылу</string>
+   <string name="morphe_music_jam_scan_qr">QR-кодты сканерлеу</string>
+-  <string name="morphe_music_jam_invalid_invite">Секіз таңбалы кодты енгізіңіз немесе шақыруды қойыңыз</string>
+   <string name="morphe_music_jam_join_your_jam">Jam-ге қосылыңыз</string>
+   <string name="morphe_music_jam_copy_code">Кодты көшіру</string>
+   <string name="morphe_music_jam_code_clip">Джем коды</string>
+diff --git a/patches/src/main/resources/addresources/values-kmr-rTR/music/strings.xml b/patches/src/main/resources/addresources/values-kmr-rTR/music/strings.xml
+index aa0e32e..b06b158 100644
+--- a/patches/src/main/resources/addresources/values-kmr-rTR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-kmr-rTR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Bi koda te tevli bube</string>
+   <string name="morphe_music_jam_join">Tevlî be</string>
+   <string name="morphe_music_jam_scan_qr">QR scan bike</string>
+-  <string name="morphe_music_jam_invalid_invite">Koda heşt-karakteran binivîse an jî daxwistinekî bikele</string>
+   <string name="morphe_music_jam_join_your_jam">Tevlî Jamê xwe be</string>
+   <string name="morphe_music_jam_copy_code">Koda kopî bike</string>
+   <string name="morphe_music_jam_code_clip">Koda Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ko-rKR/music/strings.xml b/patches/src/main/resources/addresources/values-ko-rKR/music/strings.xml
+index 4e0f09a..bfa6a55 100644
+--- a/patches/src/main/resources/addresources/values-ko-rKR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ko-rKR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">코드로 참여</string>
+   <string name="morphe_music_jam_join">참여</string>
+   <string name="morphe_music_jam_scan_qr">QR 스캔</string>
+-  <string name="morphe_music_jam_invalid_invite">8자리 코드를 입력하거나 초대장을 붙여넣으세요</string>
+   <string name="morphe_music_jam_join_your_jam">내 잼에 참여</string>
+   <string name="morphe_music_jam_copy_code">코드 복사</string>
+   <string name="morphe_music_jam_code_clip">잼 코드</string>
+diff --git a/patches/src/main/resources/addresources/values-ky-rKG/music/strings.xml b/patches/src/main/resources/addresources/values-ky-rKG/music/strings.xml
+index be49ebf..d4ef61f 100644
+--- a/patches/src/main/resources/addresources/values-ky-rKG/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ky-rKG/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Код менен кошулуу</string>
+   <string name="morphe_music_jam_join">Кошулуу</string>
+   <string name="morphe_music_jam_scan_qr">QR сканерлөө</string>
+-  <string name="morphe_music_jam_invalid_invite">Сегиз символдуу кодду киргизиңиз же чакырууну чаптаңыз</string>
+   <string name="morphe_music_jam_join_your_jam">Jam-га кошулуңуз</string>
+   <string name="morphe_music_jam_copy_code">Кодду көчүрүү</string>
+   <string name="morphe_music_jam_code_clip">Jam коду</string>
+diff --git a/patches/src/main/resources/addresources/values-lo-rLA/music/strings.xml b/patches/src/main/resources/addresources/values-lo-rLA/music/strings.xml
+index 1a53483..f35f5b0 100644
+--- a/patches/src/main/resources/addresources/values-lo-rLA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-lo-rLA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">ເຂົ້າຮ່ວມດ້ວຍລະຫັດ</string>
+   <string name="morphe_music_jam_join">ເຂົ້າຮ່ວມ</string>
+   <string name="morphe_music_jam_scan_qr">ສະແກນ QR</string>
+-  <string name="morphe_music_jam_invalid_invite">ປ້ອນລະຫັດແປດຕົວອັກສອນ ຫຼື ວາງຄຳເຊີນ</string>
+   <string name="morphe_music_jam_join_your_jam">ເຂົ້າຮ່ວມ Jam ຂອງທ່ານ</string>
+   <string name="morphe_music_jam_copy_code">ຄັດລອກລະຫັດ</string>
+   <string name="morphe_music_jam_code_clip">ລະຫັດ Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-lt-rLT/music/strings.xml b/patches/src/main/resources/addresources/values-lt-rLT/music/strings.xml
+index c67a7d8..769dd25 100644
+--- a/patches/src/main/resources/addresources/values-lt-rLT/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-lt-rLT/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Prisijungti su kodu</string>
+   <string name="morphe_music_jam_join">Prisijungti</string>
+   <string name="morphe_music_jam_scan_qr">Nuskaityti QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Įveskite aštuonių simbolių kodą arba įklijuokite pakvietimą</string>
+   <string name="morphe_music_jam_join_your_jam">Prisijunkite prie savo „Jam“</string>
+   <string name="morphe_music_jam_copy_code">Kopijuoti kodą</string>
+   <string name="morphe_music_jam_code_clip">„Jam“ kodas</string>
+diff --git a/patches/src/main/resources/addresources/values-lv-rLV/music/strings.xml b/patches/src/main/resources/addresources/values-lv-rLV/music/strings.xml
+index 061fde6..d10a621 100644
+--- a/patches/src/main/resources/addresources/values-lv-rLV/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-lv-rLV/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pievienoties ar kodu</string>
+   <string name="morphe_music_jam_join">Pievienoties</string>
+   <string name="morphe_music_jam_scan_qr">Skenēt QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Ievadiet astoņu rakstzīmju kodu vai ielīmējiet ielūgumu</string>
+   <string name="morphe_music_jam_join_your_jam">Pievienojieties savam Jam</string>
+   <string name="morphe_music_jam_copy_code">Kopēt kodu</string>
+   <string name="morphe_music_jam_code_clip">Jam kods</string>
+diff --git a/patches/src/main/resources/addresources/values-mk-rMK/music/strings.xml b/patches/src/main/resources/addresources/values-mk-rMK/music/strings.xml
+index 1b6a048..ff48857 100644
+--- a/patches/src/main/resources/addresources/values-mk-rMK/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-mk-rMK/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Придружете се со код</string>
+   <string name="morphe_music_jam_join">Придружи се</string>
+   <string name="morphe_music_jam_scan_qr">Скенирај QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Внесете го осумзнаковниот код или залепете покана</string>
+   <string name="morphe_music_jam_join_your_jam">Придружете се на вашиот Jam</string>
+   <string name="morphe_music_jam_copy_code">Копирај код</string>
+   <string name="morphe_music_jam_code_clip">Jam код</string>
+diff --git a/patches/src/main/resources/addresources/values-mn-rMN/music/strings.xml b/patches/src/main/resources/addresources/values-mn-rMN/music/strings.xml
+index 875443c..3763fc7 100644
+--- a/patches/src/main/resources/addresources/values-mn-rMN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-mn-rMN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Кодоор нэгдэх</string>
+   <string name="morphe_music_jam_join">Нэгдэх</string>
+   <string name="morphe_music_jam_scan_qr">QR унших</string>
+-  <string name="morphe_music_jam_invalid_invite">Найман тэмдэгттэй код оруулна уу эсвэл урилгыг хуулж тавина уу</string>
+   <string name="morphe_music_jam_join_your_jam">Jam-д нэгдэх</string>
+   <string name="morphe_music_jam_copy_code">Кодыг хуулах</string>
+   <string name="morphe_music_jam_code_clip">Jam код</string>
+diff --git a/patches/src/main/resources/addresources/values-mr-rIN/music/strings.xml b/patches/src/main/resources/addresources/values-mr-rIN/music/strings.xml
+index 44716de..8233df7 100644
+--- a/patches/src/main/resources/addresources/values-mr-rIN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-mr-rIN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">कोड वापरून सामील व्हा</string>
+   <string name="morphe_music_jam_join">सामील व्हा</string>
+   <string name="morphe_music_jam_scan_qr">QR स्कॅन करा</string>
+-  <string name="morphe_music_jam_invalid_invite">आठ अक्षरी कोड प्रविष्ट करा किंवा आमंत्रण पेस्ट करा</string>
+   <string name="morphe_music_jam_join_your_jam">तुमच्या Jam मध्ये सामील व्हा</string>
+   <string name="morphe_music_jam_copy_code">कोड कॉपी करा</string>
+   <string name="morphe_music_jam_code_clip">Jam कोड</string>
+diff --git a/patches/src/main/resources/addresources/values-ms-rMY/music/strings.xml b/patches/src/main/resources/addresources/values-ms-rMY/music/strings.xml
+index f0aa70f..448466a 100644
+--- a/patches/src/main/resources/addresources/values-ms-rMY/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ms-rMY/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Sertai dengan kod</string>
+   <string name="morphe_music_jam_join">Sertai</string>
+   <string name="morphe_music_jam_scan_qr">Imbas QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Masukkan kod lapan aksara atau tampal jemputan</string>
+   <string name="morphe_music_jam_join_your_jam">Sertai Jam anda</string>
+   <string name="morphe_music_jam_copy_code">Salin kod</string>
+   <string name="morphe_music_jam_code_clip">Kod Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-nb-rNO/music/strings.xml b/patches/src/main/resources/addresources/values-nb-rNO/music/strings.xml
+index 1bbcb25..cea1760 100644
+--- a/patches/src/main/resources/addresources/values-nb-rNO/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-nb-rNO/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Bli med via kode</string>
+   <string name="morphe_music_jam_join">Bli med</string>
+   <string name="morphe_music_jam_scan_qr">Skann QR-kode</string>
+-  <string name="morphe_music_jam_invalid_invite">Skriv inn den åtte tegn lange koden eller lim inn en invitasjon</string>
+   <string name="morphe_music_jam_join_your_jam">Bli med i Jam-en din</string>
+   <string name="morphe_music_jam_copy_code">Kopier kode</string>
+   <string name="morphe_music_jam_code_clip">Jam-kode</string>
+diff --git a/patches/src/main/resources/addresources/values-nl-rNL/music/strings.xml b/patches/src/main/resources/addresources/values-nl-rNL/music/strings.xml
+index 8483739..17f128b 100644
+--- a/patches/src/main/resources/addresources/values-nl-rNL/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-nl-rNL/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Deelnemen met een code</string>
+   <string name="morphe_music_jam_join">Deelnemen</string>
+   <string name="morphe_music_jam_scan_qr">QR-code scannen</string>
+-  <string name="morphe_music_jam_invalid_invite">Voer de code van acht tekens in of plak een uitnodiging</string>
+   <string name="morphe_music_jam_join_your_jam">Neem deel aan je Jam</string>
+   <string name="morphe_music_jam_copy_code">Code kopiëren</string>
+   <string name="morphe_music_jam_code_clip">Jam-code</string>
+diff --git a/patches/src/main/resources/addresources/values-pl-rPL/music/strings.xml b/patches/src/main/resources/addresources/values-pl-rPL/music/strings.xml
+index 5de54a6..f195d0a 100644
+--- a/patches/src/main/resources/addresources/values-pl-rPL/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-pl-rPL/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Dołącz za pomocą kodu</string>
+   <string name="morphe_music_jam_join">Dołącz</string>
+   <string name="morphe_music_jam_scan_qr">Zeskanuj kod QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Wprowadź ośmioznakowy kod lub wklej zaproszenie</string>
+   <string name="morphe_music_jam_join_your_jam">Dołącz do swojego Jam</string>
+   <string name="morphe_music_jam_copy_code">Skopiuj kod</string>
+   <string name="morphe_music_jam_code_clip">Kod Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-pt-rBR/music/strings.xml b/patches/src/main/resources/addresources/values-pt-rBR/music/strings.xml
+index 02ed3b1..66d4bdc 100644
+--- a/patches/src/main/resources/addresources/values-pt-rBR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-pt-rBR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Entrar com um código</string>
+   <string name="morphe_music_jam_join">Entrar</string>
+   <string name="morphe_music_jam_scan_qr">Escanear QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Insira o código de oito caracteres ou cole um convite</string>
+   <string name="morphe_music_jam_join_your_jam">Entre no seu Jam</string>
+   <string name="morphe_music_jam_copy_code">Copiar código</string>
+   <string name="morphe_music_jam_code_clip">Código do Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-pt-rPT/music/strings.xml b/patches/src/main/resources/addresources/values-pt-rPT/music/strings.xml
+index 1272edf..3317cc4 100644
+--- a/patches/src/main/resources/addresources/values-pt-rPT/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-pt-rPT/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Entrar com um código</string>
+   <string name="morphe_music_jam_join">Entrar</string>
+   <string name="morphe_music_jam_scan_qr">Escanear QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Introduza o código de oito caracteres ou cole um convite.</string>
+   <string name="morphe_music_jam_join_your_jam">Entrar no seu Jam</string>
+   <string name="morphe_music_jam_copy_code">Copiar código</string>
+   <string name="morphe_music_jam_code_clip">Código do Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ro-rRO/music/strings.xml b/patches/src/main/resources/addresources/values-ro-rRO/music/strings.xml
+index 98dd850..3aab15e 100644
+--- a/patches/src/main/resources/addresources/values-ro-rRO/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ro-rRO/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Alăturați-vă cu un cod</string>
+   <string name="morphe_music_jam_join">Alăturați-vă</string>
+   <string name="morphe_music_jam_scan_qr">Scanați codul QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Introduceți codul de opt caractere sau lipiți o invitație</string>
+   <string name="morphe_music_jam_join_your_jam">Alăturați-vă sesiunii Jam</string>
+   <string name="morphe_music_jam_copy_code">Copiați codul</string>
+   <string name="morphe_music_jam_code_clip">Cod Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-ru-rRU/music/strings.xml b/patches/src/main/resources/addresources/values-ru-rRU/music/strings.xml
+index 9d75aa1..d4f4c88 100644
+--- a/patches/src/main/resources/addresources/values-ru-rRU/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-ru-rRU/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Присоединиться по коду</string>
+   <string name="morphe_music_jam_join">Присоединиться</string>
+   <string name="morphe_music_jam_scan_qr">Сканировать QR-код</string>
+-  <string name="morphe_music_jam_invalid_invite">Введите код из восьми символов или вставьте приглашение</string>
+   <string name="morphe_music_jam_join_your_jam">Присоединиться к вашему Jam</string>
+   <string name="morphe_music_jam_copy_code">Копировать код</string>
+   <string name="morphe_music_jam_code_clip">Код Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-sk-rSK/music/strings.xml b/patches/src/main/resources/addresources/values-sk-rSK/music/strings.xml
+index 2f491a4..375ef41 100644
+--- a/patches/src/main/resources/addresources/values-sk-rSK/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sk-rSK/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pripojiť sa pomocou kódu</string>
+   <string name="morphe_music_jam_join">Pripojiť sa</string>
+   <string name="morphe_music_jam_scan_qr">Naskenovať QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Zadajte osemznakový kód alebo prilepte pozvánku</string>
+   <string name="morphe_music_jam_join_your_jam">Pripojiť sa k vášmu Jamu</string>
+   <string name="morphe_music_jam_copy_code">Kopírovať kód</string>
+   <string name="morphe_music_jam_code_clip">Kód Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-sl-rSI/music/strings.xml b/patches/src/main/resources/addresources/values-sl-rSI/music/strings.xml
+index 5fe9063..e5d947b 100644
+--- a/patches/src/main/resources/addresources/values-sl-rSI/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sl-rSI/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pridruži se s kodo</string>
+   <string name="morphe_music_jam_join">Pridruži se</string>
+   <string name="morphe_music_jam_scan_qr">Skeniraj QR-kodo</string>
+-  <string name="morphe_music_jam_invalid_invite">Vnesi osemznakovno kodo ali prilepi povabilo</string>
+   <string name="morphe_music_jam_join_your_jam">Pridruži se svoji seji Jam</string>
+   <string name="morphe_music_jam_copy_code">Kopiraj kodo</string>
+   <string name="morphe_music_jam_code_clip">Koda Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-sr-rCS/music/strings.xml b/patches/src/main/resources/addresources/values-sr-rCS/music/strings.xml
+index ac46303..bc7a9de 100644
+--- a/patches/src/main/resources/addresources/values-sr-rCS/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sr-rCS/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Pridruži se pomoću koda</string>
+   <string name="morphe_music_jam_join">Pridruži se</string>
+   <string name="morphe_music_jam_scan_qr">Skeniraj QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Unesi kod od osam znakova ili nalepi pozivnicu</string>
+   <string name="morphe_music_jam_join_your_jam">Pridruži se svom Jam-u</string>
+   <string name="morphe_music_jam_copy_code">Kopiraj kod</string>
+   <string name="morphe_music_jam_code_clip">Jam kod</string>
+diff --git a/patches/src/main/resources/addresources/values-sr-rSP/music/strings.xml b/patches/src/main/resources/addresources/values-sr-rSP/music/strings.xml
+index f70ff11..0d0dcf3 100644
+--- a/patches/src/main/resources/addresources/values-sr-rSP/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sr-rSP/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Придружите се помоћу кода</string>
+   <string name="morphe_music_jam_join">Придружите се</string>
+   <string name="morphe_music_jam_scan_qr">Скенирајте QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Унесите код од осам знакова или налепите позивницу</string>
+   <string name="morphe_music_jam_join_your_jam">Придружите се свом Jam-у</string>
+   <string name="morphe_music_jam_copy_code">Копирајте код</string>
+   <string name="morphe_music_jam_code_clip">Jam код</string>
+diff --git a/patches/src/main/resources/addresources/values-sv-rSE/music/strings.xml b/patches/src/main/resources/addresources/values-sv-rSE/music/strings.xml
+index f225fe4..1c12e51 100644
+--- a/patches/src/main/resources/addresources/values-sv-rSE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sv-rSE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Anslut med en kod</string>
+   <string name="morphe_music_jam_join">Gå med</string>
+   <string name="morphe_music_jam_scan_qr">Skanna QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Ange den åtta tecken långa koden eller klistra in en inbjudan</string>
+   <string name="morphe_music_jam_join_your_jam">Gå med i din Jam</string>
+   <string name="morphe_music_jam_copy_code">Kopiera kod</string>
+   <string name="morphe_music_jam_code_clip">Jam-kod</string>
+diff --git a/patches/src/main/resources/addresources/values-sw-rKE/music/strings.xml b/patches/src/main/resources/addresources/values-sw-rKE/music/strings.xml
+index d90ab82..f5d4b15 100644
+--- a/patches/src/main/resources/addresources/values-sw-rKE/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-sw-rKE/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Jiunge kwa kutumia nambari ya siri</string>
+   <string name="morphe_music_jam_join">Jiunge</string>
+   <string name="morphe_music_jam_scan_qr">Skeni QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Ingiza nambari ya siri ya herufi nane au bandika mwaliko</string>
+   <string name="morphe_music_jam_join_your_jam">Jiunge na Jam yako</string>
+   <string name="morphe_music_jam_copy_code">Nakili nambari</string>
+   <string name="morphe_music_jam_code_clip">Msimbo wa Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-th-rTH/music/strings.xml b/patches/src/main/resources/addresources/values-th-rTH/music/strings.xml
+index 39f27ea..3ce95c2 100644
+--- a/patches/src/main/resources/addresources/values-th-rTH/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-th-rTH/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">เข้าร่วมด้วยรหัส</string>
+   <string name="morphe_music_jam_join">เข้าร่วม</string>
+   <string name="morphe_music_jam_scan_qr">สแกน QR</string>
+-  <string name="morphe_music_jam_invalid_invite">ป้อนรหัสแปดตัวอักษรหรือวางคำเชิญ</string>
+   <string name="morphe_music_jam_join_your_jam">เข้าร่วม Jam ของคุณ</string>
+   <string name="morphe_music_jam_copy_code">คัดลอกรหัส</string>
+   <string name="morphe_music_jam_code_clip">รหัส Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-tr-rTR/music/strings.xml b/patches/src/main/resources/addresources/values-tr-rTR/music/strings.xml
+index 55294ef..16cc97d 100644
+--- a/patches/src/main/resources/addresources/values-tr-rTR/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-tr-rTR/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Kod ile katıl</string>
+   <string name="morphe_music_jam_join">Katıl</string>
+   <string name="morphe_music_jam_scan_qr">Karekodu tara</string>
+-  <string name="morphe_music_jam_invalid_invite">Sekiz karakterli kodu girin veya bir daveti yapıştırın</string>
+   <string name="morphe_music_jam_join_your_jam">Jam’ine katılın</string>
+   <string name="morphe_music_jam_copy_code">Kodu kopyala</string>
+   <string name="morphe_music_jam_code_clip">Jam kodu</string>
+diff --git a/patches/src/main/resources/addresources/values-uk-rUA/music/strings.xml b/patches/src/main/resources/addresources/values-uk-rUA/music/strings.xml
+index 2c03675..945c796 100644
+--- a/patches/src/main/resources/addresources/values-uk-rUA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-uk-rUA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Приєднатися за кодом</string>
+   <string name="morphe_music_jam_join">Приєднатися</string>
+   <string name="morphe_music_jam_scan_qr">Сканувати QR-код</string>
+-  <string name="morphe_music_jam_invalid_invite">Введіть код із восьми символів або вставте запрошення</string>
+   <string name="morphe_music_jam_join_your_jam">Приєднайтеся до свого Jam</string>
+   <string name="morphe_music_jam_copy_code">Скопіювати код</string>
+   <string name="morphe_music_jam_code_clip">Код Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-uz-rUZ/music/strings.xml b/patches/src/main/resources/addresources/values-uz-rUZ/music/strings.xml
+index 3dc195a..f090756 100644
+--- a/patches/src/main/resources/addresources/values-uz-rUZ/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-uz-rUZ/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Kod orqali qo\"shilish</string>
+   <string name="morphe_music_jam_join">Qo\'shilish</string>
+   <string name="morphe_music_jam_scan_qr">QR-kodni skanerlash</string>
+-  <string name="morphe_music_jam_invalid_invite">Sakkiz belgili kodni kiriting yoki taklifnomani joylang</string>
+   <string name="morphe_music_jam_join_your_jam">Jam-ga qo\'shiling</string>
+   <string name="morphe_music_jam_copy_code">Kodni nusxalash</string>
+   <string name="morphe_music_jam_code_clip">Jam kodi</string>
+diff --git a/patches/src/main/resources/addresources/values-vi-rVN/music/strings.xml b/patches/src/main/resources/addresources/values-vi-rVN/music/strings.xml
+index bda6ab4..ae1a6b5 100644
+--- a/patches/src/main/resources/addresources/values-vi-rVN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-vi-rVN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Tham gia bằng mã</string>
+   <string name="morphe_music_jam_join">Tham gia</string>
+   <string name="morphe_music_jam_scan_qr">Quét mã QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Nhập mã gồm tám ký tự hoặc dán lời mời</string>
+   <string name="morphe_music_jam_join_your_jam">Tham gia Jam của bạn</string>
+   <string name="morphe_music_jam_copy_code">Sao chép mã</string>
+   <string name="morphe_music_jam_code_clip">Mã Jam</string>
+diff --git a/patches/src/main/resources/addresources/values-zh-rCN/music/strings.xml b/patches/src/main/resources/addresources/values-zh-rCN/music/strings.xml
+index 9686256..a6a7b9d 100644
+--- a/patches/src/main/resources/addresources/values-zh-rCN/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-zh-rCN/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">使用代码加入</string>
+   <string name="morphe_music_jam_join">加入</string>
+   <string name="morphe_music_jam_scan_qr">扫描二维码</string>
+-  <string name="morphe_music_jam_invalid_invite">输入八位代码或粘贴邀请</string>
+   <string name="morphe_music_jam_join_your_jam">加入你的 Jam</string>
+   <string name="morphe_music_jam_copy_code">复制代码</string>
+   <string name="morphe_music_jam_code_clip">Jam 代码</string>
+diff --git a/patches/src/main/resources/addresources/values-zh-rTW/music/strings.xml b/patches/src/main/resources/addresources/values-zh-rTW/music/strings.xml
+index b454d65..b922e40 100644
+--- a/patches/src/main/resources/addresources/values-zh-rTW/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-zh-rTW/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">使用代碼加入</string>
+   <string name="morphe_music_jam_join">加入</string>
+   <string name="morphe_music_jam_scan_qr">掃描 QR Code</string>
+-  <string name="morphe_music_jam_invalid_invite">輸入 8 字元代碼，或貼上邀請。</string>
+   <string name="morphe_music_jam_join_your_jam">加入你的 Jam</string>
+   <string name="morphe_music_jam_copy_code">複製代碼</string>
+   <string name="morphe_music_jam_code_clip">Jam 代碼</string>
+diff --git a/patches/src/main/resources/addresources/values-zu-rZA/music/strings.xml b/patches/src/main/resources/addresources/values-zu-rZA/music/strings.xml
+index 51b9f5c..26bda68 100644
+--- a/patches/src/main/resources/addresources/values-zu-rZA/music/strings.xml
++++ b/patches/src/main/resources/addresources/values-zu-rZA/music/strings.xml
+@@ -52,7 +52,6 @@ Second \"item\" text"</string>
+   <string name="morphe_music_jam_join_with_code">Joyina ngekhodi</string>
+   <string name="morphe_music_jam_join">Joyina</string>
+   <string name="morphe_music_jam_scan_qr">Skena i-QR</string>
+-  <string name="morphe_music_jam_invalid_invite">Faka ikhodi eyizinhlamvu eziyisishiyagalombili noma unamathelise isimemo</string>
+   <string name="morphe_music_jam_join_your_jam">Joyina i-Jam yakho</string>
+   <string name="morphe_music_jam_copy_code">Kopisha ikhodi</string>
+   <string name="morphe_music_jam_code_clip">Ikhodi ye-Jam</string>
 diff --git a/patches/src/main/resources/addresources/values/music/strings.xml b/patches/src/main/resources/addresources/values/music/strings.xml
-index 267795c..aeff403 100644
+index 267795c..9480628 100644
 --- a/patches/src/main/resources/addresources/values/music/strings.xml
 +++ b/patches/src/main/resources/addresources/values/music/strings.xml
-@@ -49,6 +49,10 @@ Second \"item\" text"</string>
+@@ -49,11 +49,14 @@ Second \"item\" text"</string>
      <string name="morphe_music_jam_enable_layer_first">Enable Jam Layer first</string>
      <string name="morphe_music_jam_enable_patch_first">Enable Jam queue sharing in settings, then restart YouTube Music</string>
      <string name="morphe_music_jam_install_layer_first">Install the selected Jam Layer package first</string>
@@ -125,7 +1047,12 @@ index 267795c..aeff403 100644
      <string name="morphe_music_jam_join_hint">Enter the code shown on the host. Wi-Fi Aware can connect nearby devices even when their LANs differ</string>
      <string name="morphe_music_jam_join_with_code">Join with a code</string>
      <string name="morphe_music_jam_join">Join</string>
-@@ -78,7 +82,7 @@ Second \"item\" text"</string>
+     <string name="morphe_music_jam_scan_qr">Scan QR</string>
+-    <string name="morphe_music_jam_invalid_invite">Enter the eight-character code or paste an invitation</string>
+     <string name="morphe_music_jam_join_your_jam">Join your Jam</string>
+     <string name="morphe_music_jam_copy_code">Copy code</string>
+     <string name="morphe_music_jam_code_clip">Jam code</string>
+@@ -78,7 +81,7 @@ Second \"item\" text"</string>
      <string name="morphe_music_jam_code_expires">Enter this code on a nearby device. Wi-Fi Aware works across separate LANs when supported. Expires in %s minutes</string>
      <string name="morphe_music_jam_seek_to">Seek to %s?</string>
      <string name="morphe_music_jam_package_example" translatable="false">app.example.jam</string>
